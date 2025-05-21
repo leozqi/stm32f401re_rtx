@@ -18,7 +18,24 @@
 /* USER CODE END Header */
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
-#include <stdio.h> //You are permitted to use this library, but currently only printf is implemented. Anything else is up to you!
+#include <stdio.h>
+
+#define THREAD_STACK_SIZE 256
+static uint32_t thread_stack[THREAD_STACK_SIZE];
+uint32_t *stackptr;
+
+
+void print_continuously(void)
+{
+    volatile uint32_t counter = 0;
+    while (1) {
+        printf("Thread! %lu\r\n", counter++);
+
+        if (counter >= (uint32_t)10000) {
+        	counter = 0;
+        }
+    }
+}
 
 /**
   * @brief  The application entry point.
@@ -39,14 +56,29 @@ int main(void)
   MX_USART2_UART_Init();
   /* MCU Configuration is now complete. Start writing your code below this line */
 
-
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
+  uint32_t* MSP_INIT_VAL = *(uint32_t**)0x0;
+
+  printf("MSP Init is: %p\r\n", MSP_INIT_VAL);
+
+  stackptr = thread_stack + THREAD_STACK_SIZE;
+
+  *(--stackptr) = 1 << 24; // This is xPSR, should be Thumb mode
+  *(--stackptr) = (uint32_t)print_continuously; // Set PC to our func
+
+  for (int i=0; i < 14; i++) {
+    *(--stackptr) = 0xA;
+  }
+
+  __asm("SVC #17");
+
   while (1)
   {
+
     /* USER CODE END WHILE */
-	  printf("Hello, world!\r\n");
     /* USER CODE BEGIN 3 */
+//	  printf("Hello! %d!\r\n", k);
   }
   /* USER CODE END 3 */
 }

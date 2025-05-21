@@ -20,6 +20,7 @@
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
 #include "stm32f4xx_it.h"
+#include <stdio.h>
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 /* USER CODE END Includes */
@@ -138,17 +139,71 @@ void UsageFault_Handler(void)
   }
 }
 
+__attribute__((naked)) void start_thread(void)
+{
+  __asm (
+    "LDR R0, =stackptr \n" // Load address of stackptr
+    "LDR R0, [R0] \n" // Dereference
+
+    "LDMIA R0!, {R4-R11} \n" // Pop R4-R11 from the thread stack
+    "MSR PSP, R0 \n" // Move value in R0 to PSP
+  	// Aka tell CPU to use this stack for upcoming thread to be run
+
+    "MOV R1, #0x2 \n"
+    "MSR CONTROL, R1 \n"
+  	// Set CONTROL bit 1 so that CPU uses PSP (our stack) instead of MSP
+  	// See https://developer.arm.com/documentation/107656/0101/Registers/Special-purpose-registers/CONTROL-register
+
+    "MOV LR, #0xFFFFFFFD \n" // EXC_RETURN with PSP, Thread mode
+  	// See https://documentation-service.arm.com/static/606dc36485368c4c2b1bf62f?token= (Section b1.5.8)
+    "BX LR \n" // Resume and load all regs from PSP
+  );
+}
+
+
 /**
   * @brief This function handles System service call via SWI instruction.
   */
-void SVC_Handler(void)
+__attribute__((naked)) void SVC_Handler(void)
 {
   /* USER CODE BEGIN SVCall_IRQn 0 */
-
+  __asm(
+    ".global SVC_Handler_Main\n"
+    "TST lr, #4\n"
+    "ITE EQ\n"
+    "MRSEQ r0, MSP\n"
+    "MRSNE r0, PSP\n"
+    "B SVC_Handler_Main\n"
+  );
   /* USER CODE END SVCall_IRQn 0 */
   /* USER CODE BEGIN SVCall_IRQn 1 */
 
   /* USER CODE END SVCall_IRQn 1 */
+}
+
+/**
+ * @brief This function handles the actual system call by first
+ * retrieving the system call number and then doing whatever we
+ * want with it.
+ */
+void SVC_Handler_Main( unsigned int *svc_args )
+{
+  unsigned int svc_number;
+
+  /*
+  * Stack contains:
+  * r0, r1, r2, r3, r12, r14, the return address and xPSR
+  * First argument (r0) is svc_args[0]
+  */
+  svc_number = ((char*)svc_args[6])[-2];
+
+  printf("%u\r\n", svc_number);
+
+  if (svc_number == 17) {
+		start_thread();
+	} else {
+		printf("Unknown SVC number: %u\r\n", svc_number);
+	}
 }
 
 /**
