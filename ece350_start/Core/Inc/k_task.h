@@ -15,6 +15,7 @@ typedef unsigned short U16;
 typedef char U8;
 typedef unsigned int task_t;
 
+extern uint32_t *stackptr;
 
 typedef struct task_control_block{
     /*DON'T CHANGE FOLLOWING, MAY ADD AT END THO*/
