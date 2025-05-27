@@ -22,8 +22,6 @@
 #define RTX_OK 0
 #define RTX_ERR -1
 
-#define PKLL_RTX_DEBUG 1
-
 #define stop_cpu __asm volatile("BKPT #0\n")
 
 enum task_state {
@@ -44,8 +42,11 @@ typedef struct task_control_block {
     U8 state;                  // task's state
     U16 stack_size;            // Must be a multiple of 8
     // your own fields at the end
-    U32 r0, r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11, r12, lr, pc, xpsr;
+    U32 psp;
 } TCB;
+
+extern volatile TCB *current_task;
+extern volatile TCB *next_task;
 
 void osKernelInit(void); // P
 int osCreateTask(TCB *task); // K

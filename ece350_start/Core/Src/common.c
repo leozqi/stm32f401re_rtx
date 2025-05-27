@@ -16,18 +16,23 @@
 // We may have a maximum of MAX_TASKS, whose operating information will be
 // stored in RAM underneath our stack.
 
-static TCB tasks[MAX_TASKS];
-static TCB *current_task = NULL;
-static uint32_t next_pid = 0; // running counter for generated tasks
-static uint8_t kernel_initialized = 0;
-static uint8_t kernel_running = 0;
-static uint32_t *taskptr = NULL;
+static volatile TCB tasks[MAX_TASKS];
+
+// For context switch
+volatile TCB *current_task = NULL;
+volatile TCB *next_task = NULL;
+
+static volatile uint32_t next_pid = 0; // running counter for generated tasks
+static volatile uint8_t kernel_initialized = 0;
+static volatile uint8_t kernel_running = 0;
+static volatile uint32_t *taskptr = NULL;
 
 
 void osKernelInit(void)
 {
   __asm volatile("SVC #0");
 }; // All it does is call SVC 0
+
 
 // Initialize the kernel
 void __osKernelInit(void)
@@ -109,27 +114,65 @@ int __osCreateTask(uint32_t ptask)
 
   tasks[next_pid].ptask = (void (*)(void *))ptask;
   tasks[next_pid].state = READY;
-  tasks[next_pid].xpsr = 1 << 24; // thumb mode xpsr
-  tasks[next_pid].pc = (uint32_t)ptask;
-  tasks[next_pid].r0 = 0xA;
-  tasks[next_pid].r1 = 0xA;
-  tasks[next_pid].r2 = 0xA;
-  tasks[next_pid].r3 = 0xA;
-  tasks[next_pid].r4 = 0xA;
-  tasks[next_pid].r5 = 0xA;
-  tasks[next_pid].r6 = 0xA;
-  tasks[next_pid].r7 = 0xA;
-  tasks[next_pid].r8 = 0xA;
-  tasks[next_pid].r9 = 0xA;
-  tasks[next_pid].r10 = 0xA;
-  tasks[next_pid].r11 = 0xA;
-  tasks[next_pid].r12 = 0xA;
-  // R13 is SP, since it is banked we don't need to set it
-  tasks[next_pid].lr = 0xA;
+  uint32_t *task_stack = (uint32_t*)tasks[next_pid].stack_high;
+
+  *(--task_stack) = 1 << 24;
+  *(--task_stack) = (uint32_t)ptask;
+  for (int i = 0; i < 14; ++i) {
+    *(--task_stack) = 0xA;
+  }
+  tasks[next_pid].psp = (uint32_t)task_stack;
 
   ++next_pid;
 
   return RTX_OK;
+}
+
+
+void osYield(void)
+{
+  __asm volatile("SVC #3\n");
+}
+
+
+__attribute__((naked)) static void set_pendsv(void)
+{
+  // Trigger PendSV by setting PENDSVSET bit (bit 28) in ICSR (0xE000ED04)
+  __asm volatile( // See architecture manual b3.2.2.
+    "LDR r0, =0xE000ED04\n"    // Load address of ICSR
+    "LDR r1, [r0]\n"           // Read current ICSR value
+    "MOV r2, (1 << 28)\n"      // Prepare bit to set
+    "ORR r1, r2\n"             // Set the bit
+    "STR r1, [r0]\n"           // Store back to ICSR
+    "ISB\n"                    // Instruction barrier
+    : : : "r0", "r1", "r2"     // Clobbers
+  );
+}
+
+
+void __osYield(void)
+{
+  current_task->state = READY;
+
+  next_task = current_task;
+  for (int i = current_task->tid + 1; i < MAX_TASKS; i++) {
+    if (tasks[i].state == READY) {
+      next_task = &tasks[i];
+      break;
+    }
+  }
+  if (next_task == current_task) {
+    for (int i = 0; i < current_task->tid; i++) {
+      if (tasks[i].state == READY) {
+        next_task = &tasks[i];
+        break;
+      }
+    }
+  }
+  if (next_task != current_task) {
+    // Need to context switch
+    set_pendsv();
+  }
 }
 
 
@@ -157,26 +200,8 @@ int osKernelStart(void)
 // Helper function to load and start a user task with default registers.
 static void start_user_task(task_t tid)
 {
-  uint32_t *task_stack = (uint32_t*)tasks[tid].stack_high;
-  *(--task_stack) = tasks[tid].xpsr;
-  *(--task_stack) = tasks[tid].pc;
-  *(--task_stack) = tasks[tid].lr;
-  *(--task_stack) = tasks[tid].r12;
-  *(--task_stack) = tasks[tid].r3;
-  *(--task_stack) = tasks[tid].r2;
-  *(--task_stack) = tasks[tid].r1;
-  *(--task_stack) = tasks[tid].r0;
-  *(--task_stack) = tasks[tid].r11;
-  *(--task_stack) = tasks[tid].r10;
-  *(--task_stack) = tasks[tid].r9;
-  *(--task_stack) = tasks[tid].r8;
-  *(--task_stack) = tasks[tid].r7;
-  *(--task_stack) = tasks[tid].r6;
-  *(--task_stack) = tasks[tid].r5;
-  *(--task_stack) = tasks[tid].r4;
-  tasks[tid].state = RUNNING;
   current_task = &tasks[tid];
-  
+  current_task->state = RUNNING;
   __asm volatile(
     "LDR r0, %0\n"           // Load stack pointer into r0
     "LDMIA r0!, {r4-r11}\n"  // Load r4-r11 from stack
@@ -187,7 +212,7 @@ static void start_user_task(task_t tid)
     "MOV lr, #0xFFFFFFFD\n"  // Set up LR for return to Thread mode using PSP
     "BX lr\n"                // Return
     : // No outputs
-    : "m" ((uint32_t)task_stack) // Input: stack pointer
+    : "m" (current_task->psp) // Input: stack pointer
     : "r0", "r1" // Clobbers
   );
 }
@@ -203,15 +228,13 @@ int __osKernelStart(void)
     // No tasks to run, so we're done
     return RTX_OK;
   }
-  
+
   // Else, start the task with load_task... osKernelStart will not return.
   kernel_running = 1;
   start_user_task(0);
   return RTX_OK;
 }
 
-
-void osYield(void) {}
 
 /* This function enables a task to find out its own TID. It is intended to be used by the user
  * applicaƟon, so its behavior if called by a Kernel funcƟon can be up to the Kernel's design. */
@@ -244,14 +267,13 @@ int osTaskExit(void)
 {
 }
 
+
 void SVC_Handler_Main(unsigned int *svc_args)
 {
+  // Get SVC number from instruction
   unsigned int svc_number = ((char*)svc_args[6])[-2];
 
-#ifdef PKLL_RTX_DEBUG
-  printf("%u\r\n", svc_number);
-#endif
-
+  // Stack frame contains:
   // Stacked R0 = svc_args[0]
   // Stacked R1 = svc_args[1]
   // Stacked R2 = svc_args[2]
@@ -269,6 +291,9 @@ void SVC_Handler_Main(unsigned int *svc_args)
     break;
   case (2): // osKernelStart
     svc_args[0] = __osKernelStart();
+    break;
+  case (3): // osYield
+    __osYield();
     break;
   default:
     printf("ERROR: Unknown SVC number '%u'\r\n", svc_number);

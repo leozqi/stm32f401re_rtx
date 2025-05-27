@@ -139,26 +139,6 @@ void UsageFault_Handler(void)
   }
 }
 
-__attribute__((naked)) void start_thread(void)
-{
-  __asm (
-    "LDR R0, =stackptr \n" // Load address of stackptr
-    "LDR R0, [R0] \n" // Dereference
-
-    "LDMIA R0!, {R4-R11} \n" // Pop R4-R11 from the thread stack
-    "MSR PSP, R0 \n" // Move value in R0 to PSP
-  	// Aka tell CPU to use this stack for upcoming thread to be run
-
-    "MOV R1, #0x2 \n"
-    "MSR CONTROL, R1 \n"
-  	// Set CONTROL bit 1 so that CPU uses PSP (our stack) instead of MSP
-  	// See https://developer.arm.com/documentation/107656/0101/Registers/Special-purpose-registers/CONTROL-register
-
-    "MOV LR, #0xFFFFFFFD \n" // EXC_RETURN with PSP, Thread mode
-  	// See https://documentation-service.arm.com/static/606dc36485368c4c2b1bf62f?token= (Section b1.5.8)
-    "BX LR \n" // Resume and load all regs from PSP
-  );
-}
 
 /**
   * @brief This function handles System service call via SWI instruction.
@@ -193,13 +173,72 @@ void DebugMon_Handler(void)
   /* USER CODE END DebugMonitor_IRQn 1 */
 }
 
+/*
+  // Load the stack pointer
+
+  __asm volatile(
+    "LDR r0, %0\n"           // Load stack pointer into r0
+    "LDMIA r0!, {r4-r11}\n"  // Load r4-r11 from stack
+    "MSR PSP, r0\n"          // Set PSP to new stack pointer
+    "MOV r1, #0x2\n"         // Load 2 into r1 (switch to unprivileged thread mode, PSP)
+    "MSR CONTROL, r1\n"      // Set CONTROL register
+    "ISB\n"                  // Instruction barrier after changing CONTROL
+    "MOV lr, #0xFFFFFFFD\n"  // Set up LR for return to Thread mode using PSP
+    "BX lr\n"                // Return
+    : // No outputs
+    : "m" (current_task->psp) // Input: stack pointer
+    : "r0", "r1" // Clobbers
+  );
+}
+*/
+
+/*
+  // 1. The currently running task's context is saved onto that task's TCB.
+
+  // Get PSP which points to the auto-stacked registers
+  __asm volatile(
+    "MRS r0, PSP\n"
+    "STMDB r0!, {r4-r11}\n"
+    "MOV %0, r0\n"
+    : "=r" (current_task->psp) 
+  );
+
+  // 2. The scheduler is run and the next task is selected
+  current_task->state = READY;
+
+  // TODO: Implement a real scheduler to select next task
+  uint8_t found_ready = 0;
+  for (int i = 0; i < MAX_TASKS; ++i) {
+    if (i == current_task->tid) {
+      continue;
+    }
+
+    if (tasks[i].state == READY) {
+      // 3. That thread's context is loaded from that task's stack
+      // 4. The CPU resumes execution of the next task
+      start_user_task(i);
+      found_ready = 1;
+      break;
+    }
+  }
+  if (!found_ready) {
+    start_user_task(current_task->tid);
+  }
+}
+
+
+
 /**
   * @brief This function handles Pendable request for system service.
   */
-void PendSV_Handler(void)
+__attribute__((naked)) void PendSV_Handler(void)
 {
   /* USER CODE BEGIN PendSV_IRQn 0 */
-
+  __asm volatile(
+    "MRS r0, PSP\n" // current process sp value
+    "STMDB r0!, {r4-r11}\n" // store r4-r11 on stack
+    ""
+  );
   /* USER CODE END PendSV_IRQn 0 */
   /* USER CODE BEGIN PendSV_IRQn 1 */
 

@@ -20,16 +20,21 @@
 #include "main.h"
 #include "common.h"
 
-void print_continuously(void* args)
+void print_123(void *args)
 {
-    volatile uint32_t counter = 0;
-    while (1) {
-        printf("Thread! %lu\r\n", counter++);
+  while (1) {
+    printf("123\r\n");
+    osYield();
+  }
+}
 
-        if (counter >= (uint32_t)10000) {
-        	counter = 0;
-        }
-    }
+
+void print_abc(void* args)
+{
+  while (1) {
+    printf("abc\r\n");
+    osYield();
+  }
 }
 
 /**
@@ -55,8 +60,14 @@ int main(void)
   /* USER CODE BEGIN WHILE */
   osKernelInit();
   TCB task1;
-  task1.ptask = (void (*)(void *))print_continuously;
+  task1.ptask = (void (*)(void *))print_123;
   osCreateTask(&task1);
+
+  // Try commenting this out!
+  //TCB task2;
+  //task2.ptask = (void (*)(void *))print_abc;
+  //osCreateTask(&task2);
+
   osKernelStart();
 
   while (1)
