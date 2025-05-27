@@ -4,8 +4,7 @@
 ../Core/Src/stm32f4xx_it.c:115:6:BusFault_Handler	1
 ../Core/Src/stm32f4xx_it.c:130:6:UsageFault_Handler	1
 ../Core/Src/stm32f4xx_it.c:142:29:start_thread	1
-../Core/Src/stm32f4xx_it.c:167:29:SVC_Handler	1
-../Core/Src/stm32f4xx_it.c:189:6:SVC_Handler_Main	2
-../Core/Src/stm32f4xx_it.c:212:6:DebugMon_Handler	1
-../Core/Src/stm32f4xx_it.c:225:6:PendSV_Handler	1
-../Core/Src/stm32f4xx_it.c:238:6:SysTick_Handler	1
+../Core/Src/stm32f4xx_it.c:166:29:SVC_Handler	1
+../Core/Src/stm32f4xx_it.c:186:6:DebugMon_Handler	1
+../Core/Src/stm32f4xx_it.c:199:6:PendSV_Handler	1
+../Core/Src/stm32f4xx_it.c:212:6:SysTick_Handler	1
