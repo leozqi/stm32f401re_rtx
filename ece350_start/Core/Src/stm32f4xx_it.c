@@ -160,7 +160,6 @@ __attribute__((naked)) void start_thread(void)
   );
 }
 
-
 /**
   * @brief This function handles System service call via SWI instruction.
   */
@@ -171,39 +170,14 @@ __attribute__((naked)) void SVC_Handler(void)
     ".global SVC_Handler_Main\n"
     "TST lr, #4\n"
     "ITE EQ\n"
-    "MRSEQ r0, MSP\n"
-    "MRSNE r0, PSP\n"
+    "MRSEQ r0, MSP\n" // if 0, stacking used MSP, copy to R0
+    "MRSNE r0, PSP\n" // if 1, stacking used PSP, copy to R0
     "B SVC_Handler_Main\n"
   );
   /* USER CODE END SVCall_IRQn 0 */
   /* USER CODE BEGIN SVCall_IRQn 1 */
 
   /* USER CODE END SVCall_IRQn 1 */
-}
-
-/**
- * @brief This function handles the actual system call by first
- * retrieving the system call number and then doing whatever we
- * want with it.
- */
-void SVC_Handler_Main( unsigned int *svc_args )
-{
-  unsigned int svc_number;
-
-  /*
-  * Stack contains:
-  * r0, r1, r2, r3, r12, r14, the return address and xPSR
-  * First argument (r0) is svc_args[0]
-  */
-  svc_number = ((char*)svc_args[6])[-2];
-
-  printf("%u\r\n", svc_number);
-
-  if (svc_number == 17) {
-		start_thread();
-	} else {
-		printf("Unknown SVC number: %u\r\n", svc_number);
-	}
 }
 
 /**

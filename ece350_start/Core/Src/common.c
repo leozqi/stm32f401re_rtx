@@ -1,0 +1,278 @@
+/*
+ * common.c
+ *
+ *  Created on: May 22, 2025
+ *      Author: perig, leozqi
+ */
+
+#include "common.h"
+
+// OS MEMORY MAP CONFIGURATION DETAILS
+// -----------------------------------
+// In the ARM Cortex architecture stacks grow downward, from high address to low.
+// System Stack pointer (MSP) is used to manage the system stack.
+// Process Stack pointer (PSP) is used to manage the process stack.
+//
+// We may have a maximum of MAX_TASKS, whose operating information will be
+// stored in RAM underneath our stack.
+
+static TCB tasks[MAX_TASKS];
+static TCB *current_task = NULL;
+static uint32_t next_pid = 0; // running counter for generated tasks
+static uint8_t kernel_initialized = 0;
+static uint8_t kernel_running = 0;
+static uint32_t *taskptr = NULL;
+
+
+void osKernelInit(void)
+{
+  __asm volatile("SVC #0");
+}; // All it does is call SVC 0
+
+// Initialize the kernel
+void __osKernelInit(void)
+{
+  // Get MSP initial value
+  uint32_t *msp_init_val = *(uint32_t**)0x0;
+  uint32_t kernel_stack = ((uint32_t)msp_init_val) - KERNEL_STACK_SIZE;
+
+  current_task = NULL;
+  next_pid = 0;
+  taskptr = NULL;
+
+  tasks[0].tid = 0;
+  tasks[0].state = DORMANT;
+  tasks[0].stack_size = STACK_SIZE;
+  tasks[0].stack_high = ((uint32_t)kernel_stack) - STACK_SIZE;
+  tasks[0].ptask = NULL;
+  
+  // Initialize task array
+  for (int i = 1; i < MAX_TASKS; i++) {
+    tasks[i].tid = i;
+    tasks[i].state = DORMANT;
+    tasks[i].stack_size = STACK_SIZE;
+    tasks[i].stack_high = tasks[i-1].stack_high - STACK_SIZE;
+    tasks[i].ptask = NULL;
+  }
+
+  kernel_initialized = 1;
+}
+
+
+/* Description: create a new task and register it with the RTX if possible. Once created, each task is given a
+ * unique task id (TID). A TID is an integer between 0 and N-1, where N is the maximum number of tasks
+ * that the kernel supports (including the null task), and is decided by the MAX_TASKS macro defined in
+ * the common.h file.
+ *
+ * Expected that application code sets up the relevant TCB fields before calling this function
+ *
+ * Before returning, a successful call to osCreateTask updates the relevant kernel-level data structures
+ * with the information stored in the given TCB. Please ensure the kernel-level data structures are
+ * maintained by the kernel (i.e. the caller will not be keeping the task object indefinitely aŌer calling
+ * osCreateTask).
+ *
+ * osCreateTask must also update the input parameter TCB with the unique TID that has been
+ * allocated to that task, so the caller can know what TID was assigned to the task it created.
+ * Please note that the caller of this function never blocks, but it could be pre-empted
+ *
+ * This function returns RTX_OK on success and RTX_ERR on failure. Failure happens when a new task
+ * cannot be created because of invalid input(s) or the state of the RTX*/
+// Only parameter that should be set is the ptask entry address.
+int osCreateTask(TCB *task)
+{
+  if (task == NULL || task->ptask == NULL || !kernel_initialized) {
+    return RTX_ERR;
+  }
+  uint8_t rt_status = 0;
+  uint32_t ptask = (uint32_t)(task->ptask);
+
+  // Call SVC #1 with ptask as argument in R0
+  __asm volatile(
+    "MOV r0, %1\n"
+    "SVC #1\n"
+    "MOV %0, r0\n"
+    : "=r" (rt_status)
+    : "r" (ptask)
+    : "r0"
+  );
+  return rt_status;
+}
+
+
+int __osCreateTask(uint32_t ptask)
+{
+  // Can also check if ptask is valid
+  if (next_pid == MAX_TASKS - 1) {
+    // No more tasks can be created
+    return RTX_ERR;
+  }
+
+  tasks[next_pid].ptask = (void (*)(void *))ptask;
+  tasks[next_pid].state = READY;
+  tasks[next_pid].xpsr = 1 << 24; // thumb mode xpsr
+  tasks[next_pid].pc = (uint32_t)ptask;
+  tasks[next_pid].r0 = 0xA;
+  tasks[next_pid].r1 = 0xA;
+  tasks[next_pid].r2 = 0xA;
+  tasks[next_pid].r3 = 0xA;
+  tasks[next_pid].r4 = 0xA;
+  tasks[next_pid].r5 = 0xA;
+  tasks[next_pid].r6 = 0xA;
+  tasks[next_pid].r7 = 0xA;
+  tasks[next_pid].r8 = 0xA;
+  tasks[next_pid].r9 = 0xA;
+  tasks[next_pid].r10 = 0xA;
+  tasks[next_pid].r11 = 0xA;
+  tasks[next_pid].r12 = 0xA;
+  // R13 is SP, since it is banked we don't need to set it
+  tasks[next_pid].lr = 0xA;
+
+  ++next_pid;
+
+  return RTX_OK;
+}
+
+
+/* This function is called by application code after the kernel has been initialized to run the
+ * first task. It is assumed that once the first task starts, subsequent tasks are run via various methods
+ * including yielding and pre-emption. Therefore, if this function is called more than once, or is called
+ * before the kernel is initialized, no action should be taken.
+ *
+ * Groups will likely use this function to initialize the scheduling algorithm given how tasks are stored
+ *
+ * This function returns RTX_ERR if the kernel is not initialized or if the kernel is already running.
+Otherwise, it will not return.*/
+int osKernelStart(void)
+{
+  unsigned int rt_status = 0;
+  __asm volatile(
+    "SVC #2\n"
+    "MOV %0, r0\n"
+    : "=r" (rt_status)
+  );
+  return rt_status;
+}
+
+
+// Helper function to load and start a user task with default registers.
+static void start_user_task(task_t tid)
+{
+  uint32_t *task_stack = (uint32_t*)tasks[tid].stack_high;
+  *(--task_stack) = tasks[tid].xpsr;
+  *(--task_stack) = tasks[tid].pc;
+  *(--task_stack) = tasks[tid].lr;
+  *(--task_stack) = tasks[tid].r12;
+  *(--task_stack) = tasks[tid].r3;
+  *(--task_stack) = tasks[tid].r2;
+  *(--task_stack) = tasks[tid].r1;
+  *(--task_stack) = tasks[tid].r0;
+  *(--task_stack) = tasks[tid].r11;
+  *(--task_stack) = tasks[tid].r10;
+  *(--task_stack) = tasks[tid].r9;
+  *(--task_stack) = tasks[tid].r8;
+  *(--task_stack) = tasks[tid].r7;
+  *(--task_stack) = tasks[tid].r6;
+  *(--task_stack) = tasks[tid].r5;
+  *(--task_stack) = tasks[tid].r4;
+  tasks[tid].state = RUNNING;
+  current_task = &tasks[tid];
+  
+  __asm volatile(
+    "LDR r0, %0\n"           // Load stack pointer into r0
+    "LDMIA r0!, {r4-r11}\n"  // Load r4-r11 from stack
+    "MSR PSP, r0\n"          // Set PSP to new stack pointer
+    "MOV r1, #0x2\n"         // Load 2 into r1 (switch to unprivileged thread mode, PSP)
+    "MSR CONTROL, r1\n"      // Set CONTROL register
+    "ISB\n"                  // Instruction barrier after changing CONTROL
+    "MOV lr, #0xFFFFFFFD\n"  // Set up LR for return to Thread mode using PSP
+    "BX lr\n"                // Return
+    : // No outputs
+    : "m" ((uint32_t)task_stack) // Input: stack pointer
+    : "r0", "r1" // Clobbers
+  );
+}
+
+
+int __osKernelStart(void)
+{
+  if (!kernel_initialized || kernel_running) {
+    return RTX_ERR;
+  }
+
+  if (tasks[0].state == DORMANT) {
+    // No tasks to run, so we're done
+    return RTX_OK;
+  }
+  
+  // Else, start the task with load_task... osKernelStart will not return.
+  kernel_running = 1;
+  start_user_task(0);
+  return RTX_OK;
+}
+
+
+void osYield(void) {}
+
+/* This function enables a task to find out its own TID. It is intended to be used by the user
+ * applicaƟon, so its behavior if called by a Kernel funcƟon can be up to the Kernel's design. */
+task_t osGetTID(void)
+{
+  return 0;
+}
+
+
+/* This funcƟon receives two arguments: a TID and a pointer to a TCB. The funcƟon will
+ * retrieve the informaƟon from the TCB of the task with id TID, and fill the TCB pointed to by task_copy
+ * with all of its fields, if a task with the given TID exists. The automaƟc evaluaƟon code will use this
+ * funcƟon to copy TCB data into a new TCB so that any further manipulaƟons will not affect the exisƟng
+ * TCBs in the OS. However, it should be noted that the applicaƟon code is expected to ensure that the TCB
+ * pointed to by task exists and can be safely modified
+ *
+ * Return Value: RTX_OK if a task with the given TID exists, and RTX_ERR otherwise */
+int osTaskInfo(task_t TID, TCB *task_copy);
+
+
+/* This funcƟon, when called by a running task, immediately causes the task to exit and the
+ * scheduler to be called, much in the same way that osYield works. However, when this funcƟon is
+ * called the calling task is removed from the scheduler and any resources it was using are returned to the
+ * operaƟng system as per your design for future use, including re-using the same TID and/or stack for
+ * subsequent tasks. For this deliverable this may be as simple as seƫng its status to DORMANT. However,
+ * for subsequent deliverables you will need to carefully consider things like memory allocaƟon
+ *
+ * Return Value: does not return anything if it was successful. Otherwise, it should return RTX_ERR and do nothing*/
+int osTaskExit(void)
+{
+}
+
+void SVC_Handler_Main(unsigned int *svc_args)
+{
+  unsigned int svc_number = ((char*)svc_args[6])[-2];
+
+#ifdef PKLL_RTX_DEBUG
+  printf("%u\r\n", svc_number);
+#endif
+
+  // Stacked R0 = svc_args[0]
+  // Stacked R1 = svc_args[1]
+  // Stacked R2 = svc_args[2]
+  // Stacked R3 = svc_args[3]
+  // Stacked R12 = svc_args[4]
+  // Stacked LR = svc_args[5]
+  // Stacked PC = svc_args[6]
+  // Stacked xPSR = svc_args[7]
+  switch (svc_number) {
+  case (0): // OS init
+    __osKernelInit();
+    break;
+  case (1): // osCreateTask
+    svc_args[0] = __osCreateTask(svc_args[0]);
+    break;
+  case (2): // osKernelStart
+    svc_args[0] = __osKernelStart();
+    break;
+  default:
+    printf("ERROR: Unknown SVC number '%u'\r\n", svc_number);
+    stop_cpu;
+    break;
+  } // END switch svc_number
+}

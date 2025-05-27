@@ -18,14 +18,9 @@
 /* USER CODE END Header */
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
-#include <stdio.h>
+#include "common.h"
 
-#define THREAD_STACK_SIZE 256
-static uint32_t thread_stack[THREAD_STACK_SIZE];
-uint32_t *stackptr;
-
-
-void print_continuously(void)
+void print_continuously(void* args)
 {
     volatile uint32_t counter = 0;
     while (1) {
@@ -58,27 +53,17 @@ int main(void)
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
-  uint32_t* MSP_INIT_VAL = *(uint32_t**)0x0;
-
-  printf("MSP Init is: %p\r\n", MSP_INIT_VAL);
-
-  stackptr = thread_stack + THREAD_STACK_SIZE;
-
-  *(--stackptr) = 1 << 24; // This is xPSR, should be Thumb mode
-  *(--stackptr) = (uint32_t)print_continuously; // Set PC to our func
-
-  for (int i=0; i < 14; i++) {
-    *(--stackptr) = 0xA;
-  }
-
-  __asm("SVC #17");
+  osKernelInit();
+  TCB task1;
+  task1.ptask = (void (*)(void *))print_continuously;
+  osCreateTask(&task1);
+  osKernelStart();
 
   while (1)
   {
-
     /* USER CODE END WHILE */
     /* USER CODE BEGIN 3 */
-//	  printf("Hello! %d!\r\n", k);
+    stop_cpu;
   }
   /* USER CODE END 3 */
 }
