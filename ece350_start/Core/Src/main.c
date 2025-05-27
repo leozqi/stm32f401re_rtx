@@ -64,9 +64,9 @@ int main(void)
   osCreateTask(&task1);
 
   // Try commenting this out!
-  //TCB task2;
-  //task2.ptask = (void (*)(void *))print_abc;
-  //osCreateTask(&task2);
+  TCB task2;
+  task2.ptask = (void (*)(void *))print_abc;
+  osCreateTask(&task2);
 
   osKernelStart();
 

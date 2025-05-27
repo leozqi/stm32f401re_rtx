@@ -135,7 +135,7 @@ void osYield(void)
 }
 
 
-__attribute__((naked)) static void set_pendsv(void)
+static void set_pendsv(void)
 {
   // Trigger PendSV by setting PENDSVSET bit (bit 28) in ICSR (0xE000ED04)
   __asm volatile( // See architecture manual b3.2.2.
@@ -172,6 +172,7 @@ void __osYield(void)
   if (next_task != current_task) {
     // Need to context switch
     set_pendsv();
+    return;
   }
 }
 

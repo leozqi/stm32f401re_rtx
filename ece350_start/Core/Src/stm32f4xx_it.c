@@ -233,16 +233,31 @@ void DebugMon_Handler(void)
   */
 __attribute__((naked)) void PendSV_Handler(void)
 {
-  /* USER CODE BEGIN PendSV_IRQn 0 */
   __asm volatile(
-    "MRS r0, PSP\n" // current process sp value
-    "STMDB r0!, {r4-r11}\n" // store r4-r11 on stack
-    ""
+    // 1. Save current context
+    "MRS r0, PSP\n"           // Get current PSP
+    "STMDB r0!, {r4-r11}\n"   // Save registers r4-r11
+    "LDR r1, =current_task\n" // Get address of current_task pointer
+    "LDR r2, [r1]\n"          // Get current TCB address
+    "STR r0, [r2, #16]\n"     // Store PSP at offset 16 (psp field)
+    
+    // 2. Load next context
+    "LDR r1, =next_task\n"    // Get address of next_task pointer
+    "LDR r2, [r1]\n"          // Get next TCB address
+    "LDR r1, =current_task\n" // Get address of current_task pointer again
+    "STR r2, [r1]\n"          // Set current_task = next_task
+    
+    // 3. Restore registers for next task
+    "LDR r0, [r2, #16]\n"     // Load next task's PSP
+    "LDMIA r0!, {r4-r11}\n"   // Restore r4-r11
+    "MSR PSP, r0\n"           // Set PSP to point to exception frame
+    
+    // 4. Set up for unprivileged thread mode
+    "MOV r0, #0x2\n"          // Switch to unprivileged Thread mode, PSP
+    "MSR CONTROL, r0\n"       // Update CONTROL register
+    "ISB\n"                   // Instruction barrier
+    "BX lr\n"                 // Return to next task
   );
-  /* USER CODE END PendSV_IRQn 0 */
-  /* USER CODE BEGIN PendSV_IRQn 1 */
-
-  /* USER CODE END PendSV_IRQn 1 */
 }
 
 /**
