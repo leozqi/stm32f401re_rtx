@@ -1,4 +1,5 @@
 # Taken directly from https://github.com/shangma/stm32/blob/master/.gitignore
+# - Leo Qi
 
 #################
 ## Eclipse
@@ -20,9 +21,6 @@ local.properties
 
 # External tool builders
 .externalToolBuilders/
-
-# Locally stored "Eclipse launch configurations"
-*.launch
 
 # CDT-specific
 .cproject
