@@ -182,7 +182,8 @@ int __osCreateTask(uint32_t ptask)
   tasks[pid].state = READY;
   tasks[pid].psp = (uint32_t)task_stack;
 
-  return RTX_OK;
+  ret = RTX_OK;
+  return ret;
 }
 
 
