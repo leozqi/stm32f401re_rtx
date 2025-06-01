@@ -30,8 +30,6 @@ static volatile TCB tasks[MAX_TASKS];
 volatile TCB *current_task = NULL;
 volatile TCB *next_task = NULL;
 
-static volatile uint32_t *taskptr = NULL;
-
 static kernel_state_t gKernelState = KERNEL_UNINITIALIZED;
 
 void osKernelInit(void)
