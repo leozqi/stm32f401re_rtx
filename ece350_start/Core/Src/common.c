@@ -12,8 +12,8 @@
  * PendSV temporarily to prevent race conditions from the handler interrupting
  * osYield. Methods provided by ARM CMSIS.
  */
-#define ENTER_CRITICAL_PENDSV() NVIC_DisableIRQ(PendSV_IRQn)
-#define EXIT_CRITICAL_PENDSV() NVIC_EnableIRQ(PendSV_IRQn)
+#define ENTER_CRITICAL_PENDSV()     NVIC_DisableIRQ(PendSV_IRQn)
+#define EXIT_CRITICAL_PENDSV()      NVIC_EnableIRQ(PendSV_IRQn)
 
 // OS MEMORY MAP CONFIGURATION DETAILS
 // -----------------------------------
@@ -45,7 +45,6 @@ void __osKernelInit(void)
   uint32_t kernel_stack = ((uint32_t)msp_init_val) - KERNEL_STACK_SIZE;
 
   current_task = NULL;
-  taskptr = NULL;
 
   // Null task
   tasks[0].tid = 0;
@@ -131,7 +130,7 @@ int osCreateTask(TCB *task)
     return RTX_ERR;
   }
 
-  if (task == NULL || task->ptask == NULL || task->state != DORMANT)
+  if (task == NULL || task->ptask == NULL)
   {
     return RTX_ERR;
   }
@@ -153,7 +152,7 @@ int osCreateTask(TCB *task)
       : "r"(ptask), "r"(stack_size), "r"(tid)
       : "r0", "r1", "r2");
 
-  return RTX_OK;
+  return rt_status;
 }
 
 int __osCreateTask(uint32_t ptask, uint32_t stack_size, task_t *ptid)
@@ -191,7 +190,8 @@ int __osCreateTask(uint32_t ptask, uint32_t stack_size, task_t *ptid)
 
   *ptid = tasks[pid].tid;
 
-  return tasks[pid].tid;
+  ret = RTX_OK;
+  return ret;
 }
 
 void osYield(void)
@@ -376,7 +376,6 @@ int osTaskExit(void)
 
 int __osTaskExit(void){
     ENTER_CRITICAL_PENDSV();
-    
 
     task_t tid = current_task->tid;
 
@@ -442,7 +441,7 @@ void SVC_Handler_Main(unsigned int *svc_args)
     __osKernelInit();
     break;
   case (1): // osCreateTask
-    svc_args[0] = __osCreateTask(svc_args[0], svc_args[1], svc_args[2]);
+    svc_args[0] = __osCreateTask(svc_args[0], svc_args[1], (task_t*)svc_args[2]);
     break;
   case (2): // osKernelStart
     svc_args[0] = __osKernelStart();
