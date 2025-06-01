@@ -12,8 +12,8 @@
  * PendSV temporarily to prevent race conditions from the handler interrupting
  * osYield. Methods provided by ARM CMSIS.
  */
-#define ENTER_CRITICAL_PENDSV()     NVIC_DisableIRQ(PendSV_IRQn)
-#define EXIT_CRITICAL_PENDSV()      NVIC_EnableIRQ(PendSV_IRQn)
+#define ENTER_CRITICAL_PENDSV() NVIC_DisableIRQ(PendSV_IRQn)
+#define EXIT_CRITICAL_PENDSV() NVIC_EnableIRQ(PendSV_IRQn)
 
 // OS MEMORY MAP CONFIGURATION DETAILS
 // -----------------------------------
@@ -172,6 +172,12 @@ int __osCreateTask(uint32_t ptask, uint32_t stack_size, task_t *ptid)
     return ret;
   }
 
+  // Ensure enough memoory is left to allocate, and stack size is large enough
+  if ((stack_size < STACK_SIZE) || (tasks[pid - 1].stack_high - stack_size < SDRAM_START_ADDR))
+  {
+    return ret;
+  }
+
   tasks[pid].stack_high = tasks[pid - 1].stack_high - stack_size;
   uint32_t *task_stack = (uint32_t *)tasks[pid].stack_high;
 
@@ -243,7 +249,6 @@ static uint8_t run_scheduler(void)
   }
   return 0;
 }
-
 
 void __osYield(void)
 {
@@ -337,11 +342,14 @@ task_t osGetTID(void)
 
 void __osGetTID(void)
 {
-  if (current_task != NULL && gKernelState == KERNEL_RUNNING) {
+  if (current_task != NULL && gKernelState == KERNEL_RUNNING)
+  {
     __asm volatile(
         "MOV r0, %0\n"
         : : "r"(current_task->tid));
-  } else {
+  }
+  else
+  {
     __asm volatile("MOV r0, #0\n"); // Return 0 if no task running
   }
 }
@@ -392,35 +400,39 @@ int osTaskInfo(task_t TID, TCB *task_copy)
 int osTaskExit(void)
 {
 
-    if(current_task == NULL || gKernelState != KERNEL_RUNNING){
-        return RTX_ERR;
-    }
-    __asm volatile("SVC #4\n"); //trigger kernel Sys call tp exit task
-    return RTX_ERR; //won't reach if sucessful, but return error code if it does return
+  if (current_task == NULL || gKernelState != KERNEL_RUNNING)
+  {
+    return RTX_ERR;
+  }
+  __asm volatile("SVC #4\n"); // trigger kernel Sys call tp exit task
+  return RTX_ERR;             // won't reach if sucessful, but return error code if it does return
 }
 
+int __osTaskExit(void)
+{
+  ENTER_CRITICAL_PENDSV();
 
-int __osTaskExit(void){
-    ENTER_CRITICAL_PENDSV();
+  task_t tid = current_task->tid;
 
-    task_t tid = current_task->tid;
+  // mark current task to DORMANT
+  current_task->state = DORMANT;
 
-    //mark current task to DORMANT
-    current_task->state = DORMANT;
+  // clean task TCB for reuse
+  tasks[tid].ptask = NULL;
+  tasks[tid].stack_size = STACK_SIZE;
+  tasks[tid].psp = 0;
 
-    //clean task TCB for reuse
-    tasks[tid].ptask = NULL;
-    tasks[tid].stack_size = STACK_SIZE;
-    tasks[tid].psp =0;
-
-    if (run_scheduler()) {
+  if (run_scheduler())
+  {
     // Need to context switch
-        set_pendsv(); //PendSV switched to next_task
-    } else {
-        printf("No Ready tasks. Stopping.\r\n");
-    }
+    set_pendsv(); // PendSV switched to next_task
+  }
+  else
+  {
+    printf("No Ready tasks. Stopping.\r\n");
+  }
 
-    EXIT_CRITICAL_PENDSV();
+  EXIT_CRITICAL_PENDSV();
 }
 
 void SVC_Handler_Main(unsigned int *svc_args)
@@ -443,7 +455,7 @@ void SVC_Handler_Main(unsigned int *svc_args)
     __osKernelInit();
     break;
   case (1): // osCreateTask
-    svc_args[0] = __osCreateTask(svc_args[0], svc_args[1], (task_t*)svc_args[2]);
+    svc_args[0] = __osCreateTask(svc_args[0], svc_args[1], (task_t *)svc_args[2]);
     break;
   case (2): // osKernelStart
     svc_args[0] = __osKernelStart();

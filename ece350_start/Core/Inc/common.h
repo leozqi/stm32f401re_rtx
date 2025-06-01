@@ -16,26 +16,31 @@
 #include <stdio.h>
 #include "stm32f4xx.h"
 
-#define TID_NULL 0       // predefined Task ID for the NULL task
-#define MAX_TASKS 16     // maximum number of tasks in the system
-#define STACK_SIZE 0x200 // min. size of each task's stack
+#define TID_NULL 0              // predefined Task ID for the NULL task
+#define MAX_TASKS 16            // maximum number of tasks in the system
+#define STACK_SIZE 0x200        // min. size of each task's stack
 #define KERNEL_STACK_SIZE 0x200 // min. size of the kernel's stack
 #define RTX_OK 0
 #define RTX_ERR -1
 
 /* See RM for flash module organization */
-#define FLASH_START_ADDR        0x08000000
-#define FLASH_END_ADDR          0x0807FFFF
+#define FLASH_START_ADDR 0x08000000
+#define FLASH_END_ADDR 0x0807FFFF
+
+#define SDRAM_START_ADDR 0x20000000
+#define SDRAM_END_ADDR 0x3FFFFFFF
 
 #define stop_cpu __asm volatile("BKPT #0\n")
 
-enum task_state {
+enum task_state
+{
     DORMANT = 0,
     READY,
     RUNNING,
 };
 
-typedef enum {
+typedef enum
+{
     KERNEL_UNINITIALIZED,
     KERNEL_INITIALIZED,
     KERNEL_RUNNING
@@ -46,7 +51,8 @@ typedef unsigned short U16;
 typedef char U8;
 typedef unsigned int task_t;
 
-typedef struct task_control_block {
+typedef struct task_control_block
+{
     void (*ptask)(void *args); // entry address
     U32 stack_high;            // starting address of stack
     task_t tid;                // task ID
@@ -59,9 +65,9 @@ typedef struct task_control_block {
 extern volatile TCB *current_task;
 extern volatile TCB *next_task;
 
-void osKernelInit(void); // P
+void osKernelInit(void);     // P
 int osCreateTask(TCB *task); // K
-int osKernelStart(void); // P
+int osKernelStart(void);     // P
 void osYield(void);
 int osTaskInfo(task_t TID, TCB *task_copy); // K
 task_t osGetTID(void);
