@@ -317,7 +317,23 @@ int __osKernelStart(void)
  * application, so its behavior if called by a Kernel function can be up to the Kernel's design. */
 task_t osGetTID(void)
 {
-  return 0;
+  task_t tid = 0;
+  __asm volatile(
+      "SVC #5\n" // Trigger SVC #5 to get TID
+      "MOV %0, r0\n"
+      : "=r"(tid));
+  return tid;
+}
+
+void __osGetTID(void)
+{
+  if (current_task != NULL && gKernelState == KERNEL_RUNNING) {
+    __asm volatile(
+        "MOV r0, %0\n"
+        : : "r"(current_task->tid));
+  } else {
+    __asm volatile("MOV r0, #0\n"); // Return 0 if no task running
+  }
 }
 
 /**
@@ -452,6 +468,8 @@ void SVC_Handler_Main(unsigned int *svc_args)
   case (4):
     __osTaskExit();
     break;
+  case (5):
+    __osGetTID();
   default:
     printf("ERROR: Unknown SVC number '%u'\r\n", svc_number);
     stop_cpu;
