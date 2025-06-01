@@ -49,6 +49,7 @@ void __osKernelInit(void)
   current_task = NULL;
   taskptr = NULL;
 
+  // Null task
   tasks[0].tid = 0;
   tasks[0].state = DORMANT;
   tasks[0].stack_size = STACK_SIZE;
@@ -60,8 +61,8 @@ void __osKernelInit(void)
   {
     tasks[i].tid = i;
     tasks[i].state = DORMANT;
-    tasks[i].stack_size = STACK_SIZE;
-    tasks[i].stack_high = tasks[i - 1].stack_high - STACK_SIZE;
+    // tasks[i].stack_size = STACK_SIZE;
+    // tasks[i].stack_high = tasks[i - 1].stack_high - STACK_SIZE;
     tasks[i].ptask = NULL;
   }
 
@@ -174,6 +175,7 @@ int __osCreateTask(uint32_t ptask, uint32_t stack_size, task_t *ptid)
     return ret;
   }
 
+  tasks[pid].stack_high = tasks[pid - 1].stack_high - stack_size;
   uint32_t *task_stack = (uint32_t *)tasks[pid].stack_high;
 
   *(--task_stack) = 1 << 24; // xPSR to Thumb
