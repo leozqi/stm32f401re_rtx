@@ -367,6 +367,61 @@ int osTaskInfo(task_t TID, TCB *task_copy)
  * Return Value: does not return anything if it was successful. Otherwise, it should return RTX_ERR and do nothing*/
 int osTaskExit(void)
 {
+
+    if(current_task == NULL || gKernelState != KERNEL_RUNNING){
+        return RTX_ERR;
+    }
+    __asm volatile("SVC #4\n"); //trigger kernel Sys call tp exit task
+    return RTX_ERR; //won't reach if sucessful, but return error code if it does return
+}
+
+
+int __osTaskExit(void){
+    ENTER_CRITICAL_PENDSV();
+    
+
+    task_t tid = current_task->tid;
+
+    //mark current task to DORMANT
+    current_task->state = DORMANT;
+
+    //clean task TCB for reuse
+    tasks[tid].ptask = NULL;
+    tasks[tid].stack_size = STACK_SIZE;
+    tasks[tid].psp =0;
+
+
+    //new task to run
+    next_task = NULL;
+    for (int i = tid + 1; i < MAX_TASKS; i++) {
+    if (tasks[i].state == READY) {
+      next_task = &tasks[i];
+      break;
+    }
+  }
+
+   if (next_task == NULL) {
+    for (int i = 0; i < tid; i++) {
+      if (tasks[i].state == READY) {
+        next_task = &tasks[i];
+        break;
+      }
+    }
+  }
+
+   if (next_task != NULL) {
+    // Need to context switch
+    set_pendsv(); //PendSV switched to next_task
+  }else{
+    printf("No Ready tasks. Stopping.\r\n");
+    
+  }
+
+
+  EXIT_CRITICAL_PENDSV();
+  while(1); //shouldn't return
+
+
 }
 
 void SVC_Handler_Main(unsigned int *svc_args)
@@ -396,6 +451,9 @@ void SVC_Handler_Main(unsigned int *svc_args)
     break;
   case (3): // osYield
     __osYield();
+    break;
+  case (4):
+    __osTaskExit();
     break;
   default:
     printf("ERROR: Unknown SVC number '%u'\r\n", svc_number);
