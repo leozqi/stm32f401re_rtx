@@ -213,21 +213,23 @@ static void set_pendsv(void)
   );
 }
 
-void __osYield(void)
+// Takes current_task and next_task and runs the scheduler.
+// If there is a suitable candidate, updates next_task to be a different task than current_task.
+// Otherwise next_task will be the same as current_task.
+// Returns 1 if a context switch is needed, 0 otherwise.
+static uint8_t run_scheduler(void)
 {
-  ENTER_CRITICAL_PENDSV();
-  current_task->state = READY;
-
   next_task = current_task;
   for (int i = current_task->tid + 1; i < MAX_TASKS; i++)
   {
     if (tasks[i].state == READY)
     {
       next_task = &tasks[i];
-      break;
+      return 1;
     }
   }
 
+  // If we haven't found any tasks with greater TID, look for ones with smaller.
   if (next_task == current_task)
   {
     for (int i = 0; i < current_task->tid; i++)
@@ -235,12 +237,20 @@ void __osYield(void)
       if (tasks[i].state == READY)
       {
         next_task = &tasks[i];
-        break;
+        return 1;
       }
     }
   }
+  return 0;
+}
 
-  if (next_task != current_task)
+
+void __osYield(void)
+{
+  ENTER_CRITICAL_PENDSV();
+  current_task->state = READY;
+
+  if (run_scheduler())
   {
     // Need to context switch
     set_pendsv();
@@ -403,36 +413,14 @@ int __osTaskExit(void){
     tasks[tid].stack_size = STACK_SIZE;
     tasks[tid].psp =0;
 
-
-    //new task to run
-    next_task = NULL;
-    for (int i = tid + 1; i < MAX_TASKS; i++) {
-    if (tasks[i].state == READY) {
-      next_task = &tasks[i];
-      break;
-    }
-  }
-
-   if (next_task == NULL) {
-    for (int i = 0; i < tid; i++) {
-      if (tasks[i].state == READY) {
-        next_task = &tasks[i];
-        break;
-      }
-    }
-  }
-
-   if (next_task != NULL) {
+    if (run_scheduler()) {
     // Need to context switch
-    set_pendsv(); //PendSV switched to next_task
-  }else{
-    printf("No Ready tasks. Stopping.\r\n");
-    
-  }
+        set_pendsv(); //PendSV switched to next_task
+    } else {
+        printf("No Ready tasks. Stopping.\r\n");
+    }
 
-
-  EXIT_CRITICAL_PENDSV();
-
+    EXIT_CRITICAL_PENDSV();
 }
 
 void SVC_Handler_Main(unsigned int *svc_args)
