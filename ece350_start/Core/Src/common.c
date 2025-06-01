@@ -432,8 +432,6 @@ int __osTaskExit(void){
 
 
   EXIT_CRITICAL_PENDSV();
-  while(1); //shouldn't return
-
 
 }
 
