@@ -14,6 +14,7 @@
 
 #include <stdint.h>
 #include <stdio.h>
+#include "stm32f4xx.h"
 
 #define TID_NULL 0       // predefined Task ID for the NULL task
 #define MAX_TASKS 16     // maximum number of tasks in the system
@@ -22,6 +23,10 @@
 #define RTX_OK 0
 #define RTX_ERR -1
 
+/* See RM for flash module organization */
+#define FLASH_START_ADDR        0x08000000
+#define FLASH_END_ADDR          0x0807FFFF
+
 #define stop_cpu __asm volatile("BKPT #0\n")
 
 enum task_state {
@@ -29,6 +34,12 @@ enum task_state {
     READY,
     RUNNING,
 };
+
+typedef enum {
+    KERNEL_UNINITIALIZED,
+    KERNEL_INITIALIZED,
+    KERNEL_RUNNING
+} kernel_state_t;
 
 typedef unsigned int U32;
 typedef unsigned short U16;

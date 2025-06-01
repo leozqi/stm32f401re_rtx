@@ -7,6 +7,14 @@
 
 #include "common.h"
 
+/**
+ * As current_task and next_task can be R/W by PendSV and osYield, disable
+ * PendSV temporarily to prevent race conditions from the handler interrupting
+ * osYield. Methods provided by ARM CMSIS.
+*/
+#define ENTER_CRITICAL_PENDSV() NVIC_DisableIRQ(PendSV_IRQn)
+#define EXIT_CRITICAL_PENDSV()  NVIC_EnableIRQ(PendSV_IRQn)
+
 // OS MEMORY MAP CONFIGURATION DETAILS
 // -----------------------------------
 // In the ARM Cortex architecture stacks grow downward, from high address to low.
@@ -22,10 +30,9 @@ static volatile TCB tasks[MAX_TASKS];
 volatile TCB *current_task = NULL;
 volatile TCB *next_task = NULL;
 
-static volatile uint32_t next_pid = 0; // running counter for generated tasks
-static volatile uint8_t kernel_initialized = 0;
-static volatile uint8_t kernel_running = 0;
 static volatile uint32_t *taskptr = NULL;
+
+static kernel_state_t gKernelState = KERNEL_UNINITIALIZED;
 
 
 void osKernelInit(void)
@@ -42,7 +49,6 @@ void __osKernelInit(void)
   uint32_t kernel_stack = ((uint32_t)msp_init_val) - KERNEL_STACK_SIZE;
 
   current_task = NULL;
-  next_pid = 0;
   taskptr = NULL;
 
   tasks[0].tid = 0;
@@ -60,7 +66,46 @@ void __osKernelInit(void)
     tasks[i].ptask = NULL;
   }
 
-  kernel_initialized = 1;
+  gKernelState = KERNEL_INITIALIZED;
+}
+
+
+/**
+ * @brief Checks if a ptask address is valid.
+ * @param ptask A raw numeric address of a ptask.
+ * @return RTX_OK on valid address, else RTX_ERR.
+ */
+static inline int is_valid_ptask(uint32_t ptask_addr)
+{ 
+  int ret = (ptask_addr >= FLASH_START_ADDR && ptask_addr <= FLASH_END_ADDR) ?
+             RTX_OK :
+             RTX_ERR;
+  return ret;
+}
+
+
+/**
+ * @brief Gets the next free PID in the list.
+ * @param pid A pointer to store the PID in, if any.
+ * @return RTX_OK on PID found, else RTX_ERR. 
+ */
+static int get_free_pid(task_t* pid)
+{ 
+  int ret = RTX_ERR;
+
+  if (pid == NULL) {
+    return ret;
+  }
+
+  for (uint8_t i = 0; i < MAX_TASKS; i++) {
+    if (tasks[i].state == DORMANT) {
+      ret = RTX_OK;
+      *pid = i;
+      break;
+    }
+  }
+
+  return ret;
 }
 
 
@@ -85,9 +130,14 @@ void __osKernelInit(void)
 // Only parameter that should be set is the ptask entry address.
 int osCreateTask(TCB *task)
 {
-  if (task == NULL || task->ptask == NULL || !kernel_initialized) {
+  if (gKernelState == KERNEL_UNINITIALIZED) {
     return RTX_ERR;
   }
+
+  if (task == NULL || task->ptask == NULL || task->state != DORMANT) {
+    return RTX_ERR;
+  }
+
   uint8_t rt_status = 0;
   uint32_t ptask = (uint32_t)(task->ptask);
 
@@ -106,24 +156,31 @@ int osCreateTask(TCB *task)
 
 int __osCreateTask(uint32_t ptask)
 {
-  // Can also check if ptask is valid
-  if (next_pid == MAX_TASKS - 1) {
-    // No more tasks can be created
-    return RTX_ERR;
+  int ret = RTX_ERR;
+
+  ret = is_valid_ptask(ptask);
+  if (ret < 0) {
+      return ret;
   }
 
-  tasks[next_pid].ptask = (void (*)(void *))ptask;
-  tasks[next_pid].state = READY;
-  uint32_t *task_stack = (uint32_t*)tasks[next_pid].stack_high;
+  task_t pid;
+  ret = get_free_pid(&pid);
+  if (ret < 0) {
+      return ret;
+  }
 
-  *(--task_stack) = 1 << 24;
-  *(--task_stack) = (uint32_t)ptask;
+  uint32_t *task_stack = (uint32_t*)tasks[pid].stack_high;
+
+  *(--task_stack) = 1 << 24;  // xPSR to Thumb
+  *(--task_stack) = ptask;    // Set PC to ptask
+
   for (int i = 0; i < 14; ++i) {
     *(--task_stack) = 0xA;
   }
-  tasks[next_pid].psp = (uint32_t)task_stack;
 
-  ++next_pid;
+  tasks[pid].ptask = (void (*)(void *))ptask;
+  tasks[pid].state = READY;
+  tasks[pid].psp = (uint32_t)task_stack;
 
   return RTX_OK;
 }
@@ -152,6 +209,7 @@ static void set_pendsv(void)
 
 void __osYield(void)
 {
+  ENTER_CRITICAL_PENDSV();
   current_task->state = READY;
 
   next_task = current_task;
@@ -161,6 +219,7 @@ void __osYield(void)
       break;
     }
   }
+
   if (next_task == current_task) {
     for (int i = 0; i < current_task->tid; i++) {
       if (tasks[i].state == READY) {
@@ -169,11 +228,13 @@ void __osYield(void)
       }
     }
   }
+
   if (next_task != current_task) {
     // Need to context switch
     set_pendsv();
-    return;
   }
+
+  EXIT_CRITICAL_PENDSV();
 }
 
 
@@ -221,24 +282,28 @@ static void start_user_task(task_t tid)
 
 int __osKernelStart(void)
 {
-  if (!kernel_initialized || kernel_running) {
-    return RTX_ERR;
+  int ret = RTX_ERR;
+  
+  if (gKernelState != KERNEL_INITIALIZED) {
+    return ret;
   }
 
+  ret = RTX_OK;
   if (tasks[0].state == DORMANT) {
     // No tasks to run, so we're done
-    return RTX_OK;
+  } else {
+    // Else, start the task with load_task... osKernelStart will not return.
+    gKernelState = KERNEL_RUNNING;
+
+    start_user_task(0);
   }
 
-  // Else, start the task with load_task... osKernelStart will not return.
-  kernel_running = 1;
-  start_user_task(0);
-  return RTX_OK;
+  return ret;
 }
 
 
 /* This function enables a task to find out its own TID. It is intended to be used by the user
- * applicaƟon, so its behavior if called by a Kernel funcƟon can be up to the Kernel's design. */
+ * application, so its behavior if called by a Kernel function can be up to the Kernel's design. */
 task_t osGetTID(void)
 {
   return 0;
