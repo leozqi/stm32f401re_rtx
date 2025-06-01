@@ -310,15 +310,38 @@ task_t osGetTID(void)
 }
 
 
-/* This funcƟon receives two arguments: a TID and a pointer to a TCB. The funcƟon will
- * retrieve the informaƟon from the TCB of the task with id TID, and fill the TCB pointed to by task_copy
- * with all of its fields, if a task with the given TID exists. The automaƟc evaluaƟon code will use this
- * funcƟon to copy TCB data into a new TCB so that any further manipulaƟons will not affect the exisƟng
- * TCBs in the OS. However, it should be noted that the applicaƟon code is expected to ensure that the TCB
- * pointed to by task exists and can be safely modified
- *
- * Return Value: RTX_OK if a task with the given TID exists, and RTX_ERR otherwise */
-int osTaskInfo(task_t TID, TCB *task_copy);
+/**
+ * @brief 
+ * This function receives two arguments: a TID and a pointer to a TCB. The
+ * function will retrieve the information from the TCB of the task with id TID,
+ * and fill the TCB pointed to by task_copy with all of its fields, if a task 
+ * with the given TID exists. The automatic evaluation code will use this
+ * function to copy TCB data into a new TCB so that any further manipulations 
+ * will not affect the existing TCBs in the OS. However, it should be noted 
+ * that the application code is expected to ensure that the TCB pointed to by
+ * task exists and can be safely modified.
+ * 
+ * @param TID The TID of the task to copy from.
+ * @param task_copy A pointer to the TCB to copy into.
+ * @return RTX_OK if a task with the given TID exists, else RTX_ERR.
+ */
+int osTaskInfo(task_t TID, TCB* task_copy)
+{
+  int ret = RTX_ERR;
+
+  if (TID >= MAX_TASKS || task_copy == NULL) {
+    return ret;
+  }
+
+  if (tasks[TID].state == DORMANT) {
+    return ret;
+  }
+
+  *task_copy = tasks[TID];
+
+  ret = RTX_OK;
+  return ret;
+}
 
 
 /* This funcƟon, when called by a running task, immediately causes the task to exit and the
