@@ -383,7 +383,13 @@ int osTaskInfo(task_t TID, TCB *task_copy)
     return ret;
   }
 
-  *task_copy = tasks[TID];
+  // Copy over fields (so TCB in tasks cannot be modified later)
+  task_copy->psp = tasks[TID].psp;
+  task_copy->ptask = tasks[TID].ptask;
+  task_copy->stack_high = tasks[TID].stack_high;
+  task_copy->stack_size = tasks[TID].stack_size;
+  task_copy->state = tasks[TID].state;
+  task_copy->tid = tasks[TID].tid;
 
   ret = RTX_OK;
   return ret;
