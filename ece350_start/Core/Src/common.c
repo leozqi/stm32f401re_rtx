@@ -511,6 +511,7 @@ void SVC_Handler_Main(unsigned int *svc_args)
     break;
   case (5):
     __osGetTID();
+    break;
   default:
     printf("ERROR: Unknown SVC number '%u'\r\n", svc_number);
     stop_cpu;
