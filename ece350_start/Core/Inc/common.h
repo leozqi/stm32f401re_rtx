@@ -23,12 +23,14 @@
 #define RTX_OK 0
 #define RTX_ERR -1
 
+#define SDRAM_START_ADDR 0x20000000
+#define SDRAM_END_ADDR 0x3FFFFFFF
+
+#define MAX_STACK_SIZE 0x4000
+
 /* See RM for flash module organization */
 #define FLASH_START_ADDR 0x08000000
 #define FLASH_END_ADDR 0x0807FFFF
-
-#define SDRAM_START_ADDR 0x20000000
-#define SDRAM_END_ADDR 0x3FFFFFFF
 
 #define stop_cpu __asm volatile("BKPT #0\n")
 

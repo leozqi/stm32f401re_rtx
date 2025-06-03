@@ -183,7 +183,8 @@ int __osCreateTask(uint32_t ptask, uint32_t stack_size, task_t *ptid)
   }
 
   // Ensure enough memory is left to allocate, and stack size is large enough
-  if ((stack_size < STACK_SIZE) || (tasks[pid - 1].stack_high - stack_size < SDRAM_START_ADDR))
+  uint32_t *msp_init_val = *(uint32_t **)0x0;
+  if ((stack_size < STACK_SIZE) || (tasks[pid - 1].stack_high - stack_size < ((uint32_t)msp_init_val) - MAX_STACK_SIZE))
   {
     return ret;
   }
