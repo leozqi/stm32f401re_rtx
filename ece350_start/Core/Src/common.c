@@ -58,8 +58,7 @@ void __osKernelInit(void)
   {
     tasks[i].tid = i;
     tasks[i].state = DORMANT;
-    // tasks[i].stack_size = STACK_SIZE;
-    // tasks[i].stack_high = tasks[i - 1].stack_high - STACK_SIZE;
+    tasks[i].stack_size = 0x00; // set stack size to 0 for now
     tasks[i].ptask = NULL;
   }
 
@@ -80,9 +79,10 @@ static inline int is_valid_ptask(uint32_t ptask_addr)
 /**
  * @brief Gets the next free PID in the list.
  * @param pid A pointer to store the PID in, if any.
+ * @param stack_size used to determine if stack space required of TCB
  * @return RTX_OK on PID found, else RTX_ERR.
  */
-static int get_free_pid(task_t *pid)
+static int get_free_pid(task_t *pid, uint32_t stack_size)
 {
   int ret = RTX_ERR;
 
@@ -95,6 +95,12 @@ static int get_free_pid(task_t *pid)
   {
     if (tasks[i].state == DORMANT)
     {
+      // If TCB's stack space was previously allocated, check if it is enough for new task
+      if (tasks[i].stack_size != 0 && tasks[i].stack_size < stack_size)
+      {
+        continue;
+      }
+
       ret = RTX_OK;
       *pid = i;
       break;
@@ -123,6 +129,10 @@ static int get_free_pid(task_t *pid)
  * This function returns RTX_OK on success and RTX_ERR on failure. Failure happens when a new task
  * cannot be created because of invalid input(s) or the state of the RTX*/
 // Only parameter that should be set is the ptask entry address.
+/**
+ * @brief If input TCB is valid, extracts the ptask, stack_size and pointer
+ */
+
 int osCreateTask(TCB *task)
 {
   if (gKernelState == KERNEL_UNINITIALIZED)
@@ -130,7 +140,7 @@ int osCreateTask(TCB *task)
     return RTX_ERR;
   }
 
-  if (task == NULL || task->ptask == NULL)
+  if (task == NULL || task->ptask == NULL || task->stack_size < STACK_SIZE)
   {
     return RTX_ERR;
   }
@@ -166,13 +176,13 @@ int __osCreateTask(uint32_t ptask, uint32_t stack_size, task_t *ptid)
   }
 
   task_t pid;
-  ret = get_free_pid(&pid);
+  ret = get_free_pid(&pid, stack_size);
   if (ret < 0)
   {
     return ret;
   }
 
-  // Ensure enough memoory is left to allocate, and stack size is large enough
+  // Ensure enough memory is left to allocate, and stack size is large enough
   if ((stack_size < STACK_SIZE) || (tasks[pid - 1].stack_high - stack_size < SDRAM_START_ADDR))
   {
     return ret;
@@ -425,7 +435,7 @@ int __osTaskExit(void)
 
   // clean task TCB for reuse
   tasks[tid].ptask = NULL;
-  tasks[tid].stack_size = STACK_SIZE;
+  //  tasks[tid].stack_size = STACK_SIZE;
   tasks[tid].psp = 0;
 
   if (run_scheduler())
