@@ -458,12 +458,12 @@ int __osTaskExit(void)
   task_t tid = current_task->tid;
 
   // mark current task to DORMANT
-  current_task->state = DORMANT;
+  //  current_task->state = DORMANT;
 
   // clean task TCB for reuse
   tasks[tid].ptask = NULL;
-  //  tasks[tid].stack_size = STACK_SIZE;
   tasks[tid].psp = 0;
+  tasks[tid].state = DORMANT;
 
   if (run_scheduler())
   {
