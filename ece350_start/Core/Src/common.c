@@ -110,6 +110,33 @@ static int get_free_pid(task_t *pid, uint32_t stack_size)
   return ret;
 }
 
+/**
+ * @brief Verifies that the stack_size of input TCB is valid, larger than min stack size and will fit within allocatable memory
+ * @param pid The tid value of the TCB being used for stack allocation/reuse
+ * @param stack_size The stack_size from the input TCB
+ * @return RTX_OK on valid stack_size, RTX_ERR otherwise
+ */
+static int is_valid_stack_size(task_t pid, uint32_t stack_size)
+{
+  uint32_t *msp_init_val = *(uint32_t **)0x0;
+
+  int ret = RTX_OK;
+
+  if (stack_size < STACK_SIZE)
+  {
+    ret = RTX_ERR;
+  }
+
+  if ((tasks[pid - 1].stack_high - stack_size < (((uint32_t)msp_init_val) - MAX_STACK_SIZE)))
+  {
+    ret = RTX_ERR;
+  }
+
+  //	printf("Val is: %p \r\n", (((uint32_t)msp_init_val) - MAX_STACK_SIZE));
+  //	printf("Want: %p \r\n", (tasks[pid - 1].stack_high - stack_size));
+  return ret;
+}
+
 /* Description: create a new task and register it with the RTX if possible. Once created, each task is given a
  * unique task id (TID). A TID is an integer between 0 and N-1, where N is the maximum number of tasks
  * that the kernel supports (including the null task), and is decided by the MAX_TASKS macro defined in
@@ -145,7 +172,7 @@ int osCreateTask(TCB *task)
     return RTX_ERR;
   }
 
-  uint8_t rt_status = 0;
+  int rt_status = 0;
 
   uint32_t ptask = (uint32_t)(task->ptask);
   uint32_t stack_size = (uint32_t)(task->stack_size);
@@ -182,9 +209,8 @@ int __osCreateTask(uint32_t ptask, uint32_t stack_size, task_t *ptid)
     return ret;
   }
 
-  // Ensure enough memory is left to allocate, and stack size is large enough
-  uint32_t *msp_init_val = *(uint32_t **)0x0;
-  if ((stack_size < STACK_SIZE) || (tasks[pid - 1].stack_high - stack_size < ((uint32_t)msp_init_val) - MAX_STACK_SIZE))
+  ret = is_valid_stack_size(pid, stack_size);
+  if (ret < 0)
   {
     return ret;
   }
