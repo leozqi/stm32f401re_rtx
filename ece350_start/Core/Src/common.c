@@ -121,7 +121,27 @@ static int get_free_pid(task_t *pid, uint32_t stack_size)
  * @param is_allocated Whether this task has been allocated space already.
  * @return RTX_OK on valid stack_size, RTX_ERR otherwise
  */
-static int is_valid_stack_size(task_t pid, uint32_t stack_size, uint8_t is_allocated)
+// static int is_valid_stack_size(task_t pid, uint32_t stack_size, uint8_t is_allocated)
+// {
+//   uint32_t *msp_init_val = *(uint32_t **)0x0;
+
+//   int ret = RTX_ERR;
+
+//   if (stack_size < STACK_SIZE)
+//   {
+//     return ret;
+//   }
+
+//   uint8_t is_overflowing = (gNextStackTop - stack_size) < ((uint32_t)msp_init_val - MAX_STACK_SIZE);
+//   if (is_allocated && is_overflowing) {
+//     return ret;
+//   }
+
+//   ret = RTX_OK;
+//   return ret;
+// }
+
+static int is_valid_stack_size(task_t pid, uint32_t stack_size)
 {
   uint32_t *msp_init_val = *(uint32_t **)0x0;
 
@@ -132,8 +152,8 @@ static int is_valid_stack_size(task_t pid, uint32_t stack_size, uint8_t is_alloc
     return ret;
   }
 
-  uint8_t is_overflowing = (gNextStackTop - stack_size) < ((uint32_t)msp_init_val - MAX_STACK_SIZE);
-  if (is_allocated && is_overflowing) {
+  uint8_t is_overflowing = (tasks[pid - 1].stack_high - stack_size) < ((uint32_t)msp_init_val - MAX_STACK_SIZE);
+  if (is_overflowing) {
     return ret;
   }
 
@@ -213,19 +233,21 @@ int __osCreateTask(uint32_t ptask, uint32_t stack_size, task_t *ptid)
     return ret;
   }
 
-  uint8_t is_allocated = (tasks[pid].stack_size == 0);
-  ret = is_valid_stack_size(pid, stack_size, is_allocated);
+  ret = is_valid_stack_size(pid, stack_size);
+
+  // uint8_t is_allocated = (tasks[pid].stack_size == 0);
+  // ret = is_valid_stack_size(pid, stack_size, is_allocated);
   if (ret < 0)
   {
     return ret;
   }
 
-  if (is_allocated) {
-    gNextStackTop -= stack_size;
+  // if (is_allocated) {
+  //   gNextStackTop -= stack_size;
 
-    tasks[pid].stack_high = gNextStackTop;
-  }
-
+  //   tasks[pid].stack_high = gNextStackTop;
+  // }
+  tasks[pid].stack_high = tasks[pid - 1].stack_high - stack_size;
   uint32_t *task_stack = (uint32_t *)tasks[pid].stack_high;
 
   *(--task_stack) = 1 << 24; // xPSR to Thumb
