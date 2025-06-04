@@ -60,7 +60,6 @@ void __osKernelInit(void)
     tasks[i].tid = i;
     tasks[i].state = DORMANT;
     tasks[i].stack_size = 0x00; // set stack size to 0 for now
-    tasks[i].stack_high = 0;
     tasks[i].ptask = NULL;
   }
 
@@ -474,8 +473,6 @@ void __osTaskExit(void)
   tasks[tid].psp = 0;
   tasks[tid].state = DORMANT;
 
-  EXIT_CRITICAL_PENDSV();
-
   if (run_scheduler())
   {
     // Need to context switch
@@ -486,7 +483,7 @@ void __osTaskExit(void)
     printf("No Ready tasks. Stopping.\r\n");
   }
 
-  WAIT();
+  EXIT_CRITICAL_PENDSV();
 }
 
 void SVC_Handler_Main(unsigned int *svc_args)
