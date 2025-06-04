@@ -31,6 +31,7 @@ volatile TCB *current_task = NULL;
 volatile TCB *next_task = NULL;
 
 static kernel_state_t gKernelState = KERNEL_UNINITIALIZED;
+static uint32_t gNextStackTop;
 
 void osKernelInit(void)
 {
@@ -59,15 +60,17 @@ void __osKernelInit(void)
     tasks[i].tid = i;
     tasks[i].state = DORMANT;
     tasks[i].stack_size = 0x00; // set stack size to 0 for now
+    tasks[i].stack_high = 0;
     tasks[i].ptask = NULL;
   }
 
   gKernelState = KERNEL_INITIALIZED;
+  gNextStackTop = tasks[0].stack_high;
 }
 
 /**
  * @brief Checks if a ptask address is valid.
- * @param ptask A raw numeric address of a ptask.
+ * @param ptask_addr A raw numeric address of a ptask.
  * @return RTX_OK on valid address, else RTX_ERR.
  */
 static inline int is_valid_ptask(uint32_t ptask_addr)
@@ -93,18 +96,19 @@ static int get_free_pid(task_t *pid, uint32_t stack_size)
 
   for (uint8_t i = 1; i < MAX_TASKS; i++)
   {
-    if (tasks[i].state == DORMANT)
+    if (tasks[i].state != DORMANT)
     {
-      // If TCB's stack space was previously allocated, check if it is enough for new task
-      if (tasks[i].stack_size != 0 && tasks[i].stack_size < stack_size)
-      {
-        continue;
-      }
-
-      ret = RTX_OK;
-      *pid = i;
-      break;
+      continue;
     }
+    // If TCB's stack space was previously allocated, check if it is enough for new task
+    if (tasks[i].stack_size != 0 && tasks[i].stack_size < stack_size)
+    {
+      continue;
+    }
+
+    ret = RTX_OK;
+    *pid = i;
+    break;
   }
 
   return ret;
@@ -114,26 +118,26 @@ static int get_free_pid(task_t *pid, uint32_t stack_size)
  * @brief Verifies that the stack_size of input TCB is valid, larger than min stack size and will fit within allocatable memory
  * @param pid The tid value of the TCB being used for stack allocation/reuse
  * @param stack_size The stack_size from the input TCB
+ * @param is_allocated Whether this task has been allocated space already.
  * @return RTX_OK on valid stack_size, RTX_ERR otherwise
  */
-static int is_valid_stack_size(task_t pid, uint32_t stack_size)
+static int is_valid_stack_size(task_t pid, uint32_t stack_size, uint8_t is_allocated)
 {
   uint32_t *msp_init_val = *(uint32_t **)0x0;
 
-  int ret = RTX_OK;
+  int ret = RTX_ERR;
 
   if (stack_size < STACK_SIZE)
   {
-    ret = RTX_ERR;
+    return ret;
   }
 
-  if ((tasks[pid - 1].stack_high - stack_size < (((uint32_t)msp_init_val) - MAX_STACK_SIZE)))
-  {
-    ret = RTX_ERR;
+  uint8_t is_overflowing = (gNextStackTop - stack_size) < ((uint32_t)msp_init_val - MAX_STACK_SIZE);
+  if (is_allocated && is_overflowing) {
+    return ret;
   }
 
-  //	printf("Val is: %p \r\n", (((uint32_t)msp_init_val) - MAX_STACK_SIZE));
-  //	printf("Want: %p \r\n", (tasks[pid - 1].stack_high - stack_size));
+  ret = RTX_OK;
   return ret;
 }
 
@@ -209,13 +213,19 @@ int __osCreateTask(uint32_t ptask, uint32_t stack_size, task_t *ptid)
     return ret;
   }
 
-  ret = is_valid_stack_size(pid, stack_size);
+  uint8_t is_allocated = (tasks[pid].stack_size == 0);
+  ret = is_valid_stack_size(pid, stack_size, is_allocated);
   if (ret < 0)
   {
     return ret;
   }
 
-  tasks[pid].stack_high = tasks[pid - 1].stack_high - stack_size;
+  if (is_allocated) {
+    gNextStackTop -= stack_size;
+
+    tasks[pid].stack_high = gNextStackTop;
+  }
+
   uint32_t *task_stack = (uint32_t *)tasks[pid].stack_high;
 
   *(--task_stack) = 1 << 24; // xPSR to Thumb
@@ -442,7 +452,6 @@ int osTaskInfo(task_t TID, TCB *task_copy)
  * Return Value: does not return anything if it was successful. Otherwise, it should return RTX_ERR and do nothing*/
 int osTaskExit(void)
 {
-
   if (current_task == NULL || gKernelState != KERNEL_RUNNING)
   {
     return RTX_ERR;
@@ -451,7 +460,7 @@ int osTaskExit(void)
   return RTX_ERR;             // won't reach if sucessful, but return error code if it does return
 }
 
-int __osTaskExit(void)
+void __osTaskExit(void)
 {
   ENTER_CRITICAL_PENDSV();
 
@@ -465,6 +474,8 @@ int __osTaskExit(void)
   tasks[tid].psp = 0;
   tasks[tid].state = DORMANT;
 
+  EXIT_CRITICAL_PENDSV();
+
   if (run_scheduler())
   {
     // Need to context switch
@@ -475,7 +486,7 @@ int __osTaskExit(void)
     printf("No Ready tasks. Stopping.\r\n");
   }
 
-  EXIT_CRITICAL_PENDSV();
+  WAIT();
 }
 
 void SVC_Handler_Main(unsigned int *svc_args)
@@ -514,7 +525,7 @@ void SVC_Handler_Main(unsigned int *svc_args)
     break;
   default:
     printf("ERROR: Unknown SVC number '%u'\r\n", svc_number);
-    stop_cpu;
+    STOP_CPU;
     break;
   } // END switch svc_number
 }
