@@ -28,15 +28,17 @@ void SVC_Handler_Main(unsigned int *svc_args)
   // Get SVC number from instruction
   unsigned int svc_number = ((char *)svc_args[6])[-2];
 
-  // Stack frame contains:
-  // Stacked R0 = svc_args[0]
-  // Stacked R1 = svc_args[1]
-  // Stacked R2 = svc_args[2]
-  // Stacked R3 = svc_args[3]
-  // Stacked R12 = svc_args[4]
-  // Stacked LR = svc_args[5]
-  // Stacked PC = svc_args[6]
-  // Stacked xPSR = svc_args[7]
+  /**
+   * Stack frame contains:
+   * - Stacked R0 = svc_args[0]
+   * - Stacked R1 = svc_args[1]
+   * - Stacked R2 = svc_args[2]
+   * - Stacked R3 = svc_args[3]
+   * - Stacked R12 = svc_args[4]
+   * - Stacked LR = svc_args[5]
+   * - Stacked PC = svc_args[6]
+   * - Stacked xPSR = svc_args[7]
+   */
   switch (svc_number)
   {
   case (0): // OS init
@@ -57,10 +59,12 @@ void SVC_Handler_Main(unsigned int *svc_args)
   case (5):
     svc_args[0] = __osGetTID();
     break;
+  case (6):
+    svc_args[0] = __k_mem_alloc(svc_args[0]);
+    break;
   default:
     printf("ERROR: Unknown SVC number '%u'\r\n", svc_number);
     STOP_CPU;
     break;
   } // END switch svc_number
 }
-

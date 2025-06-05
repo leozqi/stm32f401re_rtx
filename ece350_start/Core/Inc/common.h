@@ -35,7 +35,12 @@
 
 /**** GLOBAL MACROS *****/
 #define STOP_CPU __asm volatile("BKPT #0\n")
-#define WAIT() do { while (1); } while(0)
+#define WAIT()    \
+    do            \
+    {             \
+        while (1) \
+            ;     \
+    } while (0)
 
 /**
  * As current_task and next_task can be R/W by PendSV and osYield, disable
@@ -44,7 +49,6 @@
  */
 #define ENTER_CRITICAL_PENDSV() NVIC_DisableIRQ(PendSV_IRQn)
 #define EXIT_CRITICAL_PENDSV() NVIC_EnableIRQ(PendSV_IRQn)
-
 
 /**** TYPES ****/
 enum task_state
@@ -60,6 +64,12 @@ typedef enum
     KERNEL_INITIALIZED,
     KERNEL_RUNNING
 } kernel_state_t;
+
+typedef enum
+{
+    MEM_UNINITIALIZED,
+    MEM_INITIALIZED
+} mem_state_t;
 
 typedef unsigned int U32;
 typedef unsigned short U16;
