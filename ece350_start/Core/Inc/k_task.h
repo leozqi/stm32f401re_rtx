@@ -10,5 +10,12 @@
 #ifndef INC_K_TASK_H_
 #define INC_K_TASK_H_
 
+void osKernelInit(void);     // P
+int osCreateTaskour(TCB *task); // K
+int osKernelStart(void);     // P
+void osYield(void);
+int osTaskInfo(task_t TID, TCB *task_copy); // K
+task_t osGetTID(void);
+int osTaskExit(void);
 
 #endif /* INC_K_TASK_H_ */

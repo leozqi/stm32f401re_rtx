@@ -37,6 +37,15 @@
 #define STOP_CPU __asm volatile("BKPT #0\n")
 #define WAIT() do { while (1); } while(0)
 
+/**
+ * As current_task and next_task can be R/W by PendSV and osYield, disable
+ * PendSV temporarily to prevent race conditions from the handler interrupting
+ * osYield. Methods provided by ARM CMSIS.
+ */
+#define ENTER_CRITICAL_PENDSV() NVIC_DisableIRQ(PendSV_IRQn)
+#define EXIT_CRITICAL_PENDSV() NVIC_EnableIRQ(PendSV_IRQn)
+
+
 /**** TYPES ****/
 enum task_state
 {
@@ -70,13 +79,5 @@ typedef struct task_control_block
 
 extern volatile TCB *current_task;
 extern volatile TCB *next_task;
-
-void osKernelInit(void);     // P
-int osCreateTask(TCB *task); // K
-int osKernelStart(void);     // P
-void osYield(void);
-int osTaskInfo(task_t TID, TCB *task_copy); // K
-task_t osGetTID(void);
-int osTaskExit(void);
 
 #endif /* INC_COMMON_H_ */
