@@ -215,7 +215,11 @@ int __osCreateTask(uint32_t ptask, uint32_t stack_size, task_t *ptid)
     return ret;
   }
 
-  tasks[pid].stack_high = tasks[pid - 1].stack_high - stack_size;
+  uint8_t is_new = tasks[pid].stack_size == 0;
+  if (is_new) {
+    tasks[pid].stack_high = tasks[pid - 1].stack_high - stack_size;
+  }
+
   uint32_t *task_stack = (uint32_t *)tasks[pid].stack_high;
 
   *(--task_stack) = 1 << 24; // xPSR to Thumb
@@ -451,7 +455,7 @@ int osTaskExit(void)
   return RTX_ERR;             // won't reach if sucessful, but return error code if it does return
 }
 
-int __osTaskExit(void)
+void __osTaskExit(void)
 {
   ENTER_CRITICAL_PENDSV();
 
