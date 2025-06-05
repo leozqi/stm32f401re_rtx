@@ -216,7 +216,8 @@ int __osCreateTask(uint32_t ptask, uint32_t stack_size, task_t *ptid)
   }
 
   uint8_t is_new = tasks[pid].stack_size == 0;
-  if (is_new) {
+  if (is_new)
+  {
     tasks[pid].stack_high = tasks[pid - 1].stack_high - stack_size;
   }
 
@@ -243,6 +244,7 @@ int __osCreateTask(uint32_t ptask, uint32_t stack_size, task_t *ptid)
 
 void osYield(void)
 {
+  printf("Task %d is Yielding \r\n", current_task->tid);
   __asm volatile("SVC #3\n");
 }
 
@@ -272,6 +274,7 @@ static uint8_t run_scheduler(void)
     if (tasks[i].state == READY)
     {
       next_task = &tasks[i];
+      printf("Next task is %d \r\n", next_task->tid);
       return 1;
     }
   }
@@ -284,6 +287,7 @@ static uint8_t run_scheduler(void)
       if (tasks[i].state == READY)
       {
         next_task = &tasks[i];
+        printf("Next task is %d \r\n", next_task->tid);
         return 1;
       }
     }
@@ -451,6 +455,7 @@ int osTaskExit(void)
   {
     return RTX_ERR;
   }
+  printf("Task %d is Exiting \r\n", current_task->tid);
   __asm volatile("SVC #4\n"); // trigger kernel Sys call tp exit task
   return RTX_ERR;             // won't reach if sucessful, but return error code if it does return
 }
