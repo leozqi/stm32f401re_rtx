@@ -162,7 +162,6 @@ static int is_valid_stack_size(task_t pid, uint32_t stack_size)
 
 int osCreateTask(TCB *task)
 {
-  printf("Trying to create a task \r\n");
   if (gKernelState == KERNEL_UNINITIALIZED)
   {
     return RTX_ERR;
@@ -189,11 +188,6 @@ int osCreateTask(TCB *task)
       : "=r"(rt_status)
       : "r"(ptask), "r"(stack_size), "r"(tid)
       : "r0", "r1", "r2");
-
-  if (rt_status == RTX_OK)
-  {
-    printf("Task was indeed created \r\n");
-  }
 
   return rt_status;
 }
@@ -250,8 +244,8 @@ int __osCreateTask(uint32_t ptask, uint32_t stack_size, task_t *ptid)
 
 void osYield(void)
 {
-  printf("Task %d is Yielding \r\n", current_task->tid);
-  printf("Task %d stack_high: 0x%08x \r\n", current_task->tid, current_task->stack_high);
+  //  printf("Task %d is Yielding \r\n", current_task->tid);
+  //  printf("Task %d stack_high: 0x%08x \r\n", current_task->tid, current_task->stack_high);
   __asm volatile("SVC #3\n");
 }
 
@@ -281,7 +275,6 @@ static uint8_t run_scheduler(void)
     if (tasks[i].state == READY)
     {
       next_task = &tasks[i];
-      printf("Next task is %d \r\n", next_task->tid);
       return 1;
     }
   }
@@ -294,7 +287,6 @@ static uint8_t run_scheduler(void)
       if (tasks[i].state == READY)
       {
         next_task = &tasks[i];
-        printf("Next task is %d \r\n", next_task->tid);
         return 1;
       }
     }
@@ -392,17 +384,15 @@ task_t osGetTID(void)
   return tid;
 }
 
-void __osGetTID(void)
+task_t __osGetTID(void)
 {
   if (current_task != NULL && gKernelState == KERNEL_RUNNING)
   {
-    __asm volatile(
-        "MOV r0, %0\n"
-        : : "r"(current_task->tid));
+    return (current_task->tid);
   }
   else
   {
-    __asm volatile("MOV r0, #0\n"); // Return 0 if no task running
+    return 0;
   }
 }
 
@@ -457,7 +447,6 @@ int osTaskInfo(task_t TID, TCB *task_copy)
  * Return Value: does not return anything if it was successful. Otherwise, it should return RTX_ERR and do nothing*/
 int osTaskExit(void)
 {
-  printf("Task %d is Exiting \r\n", current_task->tid);
   if (current_task == NULL || gKernelState != KERNEL_RUNNING)
   {
     return RTX_ERR;
@@ -524,7 +513,7 @@ void SVC_Handler_Main(unsigned int *svc_args)
     __osTaskExit();
     break;
   case (5):
-    __osGetTID();
+    svc_args[0] = __osGetTID();
     break;
   default:
     printf("ERROR: Unknown SVC number '%u'\r\n", svc_number);
