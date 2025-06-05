@@ -20,4 +20,11 @@ extern uint32_t _Min_Stack_Size; // Minimum stack size for the kernel
 #define HEAP_START_ADDR 0x20008368
 #define HEAP_END_ADDR ((uintptr_t)&_estack - MAX_STACK_SIZE)) // 0x20014000
 
+
+/*** API ***/
+int k_mem_init(void); // Initialize
+void *k_mem_alloc(size_t size);
+int k_mem_dealloc(void *ptr);
+int k_mem_count_extfrag(size_t size);
+
 #endif /* INC_K_MEM_H_ */
