@@ -162,6 +162,7 @@ static int is_valid_stack_size(task_t pid, uint32_t stack_size)
 
 int osCreateTask(TCB *task)
 {
+  printf("Trying to create a task \r\n");
   if (gKernelState == KERNEL_UNINITIALIZED)
   {
     return RTX_ERR;
@@ -188,6 +189,11 @@ int osCreateTask(TCB *task)
       : "=r"(rt_status)
       : "r"(ptask), "r"(stack_size), "r"(tid)
       : "r0", "r1", "r2");
+
+  if (rt_status == RTX_OK)
+  {
+    printf("Task was indeed created \r\n");
+  }
 
   return rt_status;
 }
