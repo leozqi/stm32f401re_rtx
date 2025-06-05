@@ -456,12 +456,11 @@ int osTaskInfo(task_t TID, TCB *task_copy)
  * Return Value: does not return anything if it was successful. Otherwise, it should return RTX_ERR and do nothing*/
 int osTaskExit(void)
 {
-
+  printf("Task %d is Exiting \r\n", current_task->tid);
   if (current_task == NULL || gKernelState != KERNEL_RUNNING)
   {
     return RTX_ERR;
   }
-  printf("Task %d is Exiting \r\n", current_task->tid);
   __asm volatile("SVC #4\n"); // trigger kernel Sys call tp exit task
   return RTX_ERR;             // won't reach if sucessful, but return error code if it does return
 }
