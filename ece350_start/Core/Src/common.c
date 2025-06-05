@@ -251,6 +251,7 @@ int __osCreateTask(uint32_t ptask, uint32_t stack_size, task_t *ptid)
 void osYield(void)
 {
   printf("Task %d is Yielding \r\n", current_task->tid);
+  printf("Task %d stack_high: %u \r\n", current_task->tid, current_task->stack_high);
   __asm volatile("SVC #3\n");
 }
 
