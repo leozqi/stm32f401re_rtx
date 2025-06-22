@@ -87,6 +87,14 @@ typedef struct task_control_block
     U32 psp;
 } TCB;
 
+typedef struct memory_control_block
+{
+    task_t tid;      // task ID
+    U16 memory_size; // Must be a multiple of 8
+    char allocated;
+    struct memory_control_block *next;
+} MEMCB;
+
 extern volatile TCB *current_task;
 extern volatile TCB *next_task;
 
