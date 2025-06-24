@@ -139,3 +139,21 @@ void *__k_mem_alloc(size_t size)
 
   return ((char *)mem_block + sizeof(MEMCB));
 }
+
+
+int k_mem_count_extfrag(size_t size){
+  if(gMemState !=MEM_INITIALIZED||size ==0)return 0;
+
+  int count = 0;
+  MEMCB *curr = free_list_h;
+
+  while(curr!=NULL){
+    if(!curr->allocated && (curr->memory_size + sizeof(MEMCB))<size){
+      count++;
+    }
+    curr = curr->next;
+  }
+
+  return count;
+}
+
