@@ -49,6 +49,24 @@
  */
 #define ENTER_CRITICAL_PENDSV() NVIC_DisableIRQ(PendSV_IRQn)
 #define EXIT_CRITICAL_PENDSV() NVIC_EnableIRQ(PendSV_IRQn)
+#define TRUE 1
+#define FALSE 0
+
+/* "Can we have memset" "We have memset at home" */
+#define ZEROED 0
+
+/* Colorful logging is fun */
+#define KNRM  "\x1B[0m"   // For restoring normal color
+#define KRED  "\x1B[31m"
+#define KYEL  "\x1B[33m"
+#define KBLU  "\x1B[34m"
+#define KMAG  "\x1B[35m"
+
+#define LOG_INFO(fmt, ...)  printf(KBLU "[INFO] " fmt KNRM "\r\n", ##__VA_ARGS__)
+#define LOG_INFO2(fmt, ...) printf(KMAG "[INFO] " fmt KNRM "\r\n", ##__VA_ARGS__)
+#define LOG_WARN(fmt, ...)  printf(KYEL "[WARN] " fmt KNRM "\r\n", ##__VA_ARGS__)
+#define LOG_ERROR(fmt, ...) printf(KRED "[ERROR] " fmt KNRM "\r\n", ##__VA_ARGS__)
+#define LOGGER_RESET        printf(KNRM);
 
 /**** TYPES ****/
 enum task_state
@@ -92,8 +110,13 @@ typedef struct memory_control_block
     task_t tid;      // task ID
     U16 memory_size; // Must be a multiple of 8
     char allocated;
+    U8 _padding;     // Ensure members after are aligned to 4 bytes. Do not use!
+    U32 magic;       // Access this and check against MAGIC to ensure pointer is valid
     struct memory_control_block *next;
 } MEMCB;
+
+#define MEMCB_SIZE sizeof(MEMCB)
+#define MAGIC 0xDEADFACE
 
 extern volatile TCB *current_task;
 extern volatile TCB *next_task;

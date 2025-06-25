@@ -19,7 +19,7 @@ extern uint32_t _estack;
 extern uint32_t _Min_Stack_Size; // Minimum stack size for the kernel
 
 #define HEAP_START_ADDR 0x20008368
-#define HEAP_END_ADDR ((uintptr_t)&_estack - MAX_STACK_SIZE)) // 0x20014000
+#define HEAP_END_ADDR ((uintptr_t)&_estack - MAX_STACK_SIZE)
 
 /*** Freelist Definition ***/
 extern MEMCB *free_list_h;
