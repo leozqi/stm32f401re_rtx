@@ -23,6 +23,9 @@ extern void __osYield(void);
 extern void __osTaskExit(void);
 extern task_t __osGetTID(void);
 
+extern void* __k_mem_alloc(size_t size);
+extern int __k_mem_dealloc(void* ptr);
+
 void SVC_Handler_Main(unsigned int *svc_args)
 {
   // Get SVC number from instruction
@@ -60,7 +63,10 @@ void SVC_Handler_Main(unsigned int *svc_args)
     svc_args[0] = __osGetTID();
     break;
   case (6):
-    svc_args[0] = __k_mem_alloc(svc_args[0]);
+    svc_args[0] = (uint32_t)__k_mem_alloc(svc_args[0]);
+    break;
+  case (7):
+    svc_args[0] = __k_mem_dealloc((void*)svc_args[0]);
     break;
   default:
     printf("ERROR: Unknown SVC number '%u'\r\n", svc_number);
