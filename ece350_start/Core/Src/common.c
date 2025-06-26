@@ -25,6 +25,7 @@ extern task_t __osGetTID(void);
 
 extern void* __k_mem_alloc(size_t size);
 extern int __k_mem_dealloc(void* ptr);
+extern int __k_mem_count_extfrag(size_t size);
 
 void SVC_Handler_Main(unsigned int *svc_args)
 {
@@ -67,6 +68,9 @@ void SVC_Handler_Main(unsigned int *svc_args)
     break;
   case (7):
     svc_args[0] = __k_mem_dealloc((void*)svc_args[0]);
+    break;
+  case (8):
+    svc_args[0] = __k_mem_count_extfrag(svc_args[0]);
     break;
   default:
     printf("ERROR: Unknown SVC number '%u'\r\n", svc_number);
