@@ -332,10 +332,8 @@ int k_mem_dealloc(void* ptr)
   return ret;
 }
 
-
-int k_mem_count_extfrag(size_t size){
-  if(gMemState !=MEM_INITIALIZED||size ==0)return 0;
-
+int __k_mem_count_extfrag(size_t size)
+{
   int count = 0;
   MEMCB *curr = free_list_h;
 
@@ -347,5 +345,29 @@ int k_mem_count_extfrag(size_t size){
   }
 
   return count;
+}
+
+int k_mem_count_extfrag(size_t size)
+{
+  int ret = RTX_ERR;
+
+  if (gMemState != MEM_INITIALIZED) {
+    return 0;
+  }
+
+  if (size == 0) {
+    return 0;
+  }
+
+  // Call SVC #8
+  __asm volatile(
+    "MOV r0, %1\n"
+    "SVC #8\n"
+    "MOV %0, r0\n"
+    : "=r" (ret)
+    : "r" (size)
+    : "r0");
+
+  return ret;
 }
 
