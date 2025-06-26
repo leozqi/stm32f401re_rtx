@@ -44,7 +44,7 @@ void *freelist_pop(size_t size, MEMCB *free_block, MEMCB *prev_block)
     }
     // Update freeblock metadata
     free_block->allocated = TRUE;
-    free_block->memory_size = size; // use the block's initial memory size instead of requested size
+    // free_block->memory_size = size; // use the block's initial memory size instead of requested size
     free_block->magic = MAGIC;
     free_block->next = NULL; // just in case...
     free_block->tid = current_task->tid;
