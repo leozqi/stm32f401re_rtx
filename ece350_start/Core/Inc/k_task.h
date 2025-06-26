@@ -11,7 +11,7 @@
 #define INC_K_TASK_H_
 
 void osKernelInit(void);     // P
-int osCreateTaskour(TCB *task); // K
+int osCreateTask(TCB *task); // K
 int osKernelStart(void);     // P
 void osYield(void);
 int osTaskInfo(task_t TID, TCB *task_copy); // K
