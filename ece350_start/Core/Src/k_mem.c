@@ -32,7 +32,7 @@ int k_mem_init(void)
 
 void *freelist_pop(size_t size, MEMCB *free_block, MEMCB *prev_block)
 {
-  if (free_block->memory_size < size + MEMCB_SIZE) // if remaining memory is not large enough to hold the metadata, just give the
+  if (free_block->memory_size < size + MEMCB_SIZE) // if remaining memory is not large enough to hold metadata (for another split), just give the entire block
   {
     if (prev_block != NULL)
     {
@@ -44,7 +44,7 @@ void *freelist_pop(size_t size, MEMCB *free_block, MEMCB *prev_block)
     }
     // Update freeblock metadata
     free_block->allocated = TRUE;
-    free_block->memory_size = free_block->memory_size - MEMCB_SIZE;
+    free_block->memory_size = size; // use the block's initial memory size instead of requested size
     free_block->magic = MAGIC;
     free_block->next = NULL; // just in case...
     free_block->tid = current_task->tid;
