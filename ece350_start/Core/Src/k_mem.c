@@ -33,24 +33,30 @@ int k_mem_init(void)
 void *freelist_pop(size_t size, MEMCB *free_block, MEMCB *prev_block)
 {
   if (free_block->memory_size < size + MEMCB_SIZE) // if remaining memory is not large enough to hold the metadata, just give the
-  { 
-    if (prev_block != NULL) {
+  {
+    if (prev_block != NULL)
+    {
       prev_block->next = free_block->next;
-    } else {
+    }
+    else
+    {
       free_list_h = free_block->next;
     }
     // Update freeblock metadata
     free_block->allocated = TRUE;
-    free_block->memory_size = size;
+    free_block->memory_size = free_block->memory_size - MEMCB_SIZE;
     free_block->magic = MAGIC;
     free_block->next = NULL; // just in case...
     free_block->tid = current_task->tid;
   }
   else
   {
-    if (prev_block) {
+    if (prev_block)
+    {
       prev_block->next = free_block->next;
-    } else {
+    }
+    else
+    {
       free_list_h = free_block->next;
     }
 
@@ -70,19 +76,23 @@ void *freelist_pop(size_t size, MEMCB *free_block, MEMCB *prev_block)
     free_block->tid = current_task->tid;
 
     // Insert leftover into freelist in addr order
-    MEMCB* prev_block = NULL;
-    MEMCB* curr_block = free_list_h;
+    MEMCB *prev_block = NULL;
+    MEMCB *curr_block = free_list_h;
 
-    while ((curr_block != NULL ) && (curr_block < leftover_block)) {
+    while ((curr_block != NULL) && (curr_block < leftover_block))
+    {
       prev_block = curr_block;
       curr_block = curr_block->next;
     }
 
     leftover_block->next = curr_block;
 
-    if (prev_block != NULL) {
+    if (prev_block != NULL)
+    {
       prev_block->next = leftover_block;
-    } else {
+    }
+    else
+    {
       free_list_h = leftover_block;
     }
   }
@@ -147,12 +157,13 @@ void dump_freelist(void)
 {
   LOGGER_RESET;
 
-  MEMCB* curr = free_list_h;
+  MEMCB *curr = free_list_h;
   uint16_t i = 0;
 
   LOG_INFO("FREE LIST");
 
-  while (curr) {
+  while (curr)
+  {
     LOG_INFO2("\t BLK_%d addr=%p, size=%u, next=%p", ++i, curr, curr->memory_size, curr->next);
 
     curr = curr->next;
@@ -190,12 +201,12 @@ void *__k_mem_alloc(size_t size)
  * @param start_addr Pointer to an address of previous neighbor if it exists, else NULL.
  * @param end_addr Pointer to an address of the next neighbor if it exists, else NULL.
  */
-void find_neighbors(MEMCB* addr, MEMCB** start_addr, MEMCB** end_addr)
+void find_neighbors(MEMCB *addr, MEMCB **start_addr, MEMCB **end_addr)
 {
-  MEMCB* curr = free_list_h;
-  MEMCB* prev = NULL;
+  MEMCB *curr = free_list_h;
+  MEMCB *prev = NULL;
 
-  while ((curr != NULL) && ((uint32_t)curr < (uint32_t)addr)) 
+  while ((curr != NULL) && ((uint32_t)curr < (uint32_t)addr))
   {
     prev = curr;
     curr = curr->next;
@@ -205,7 +216,7 @@ void find_neighbors(MEMCB* addr, MEMCB** start_addr, MEMCB** end_addr)
   *end_addr = curr;
 }
 
-int __k_mem_dealloc(void* ptr)
+int __k_mem_dealloc(void *ptr)
 {
 #if DEBUG_MEM
   dump_freelist();
@@ -214,71 +225,85 @@ int __k_mem_dealloc(void* ptr)
   int ret = RTX_ERR;
 
   // Both ptr and metadata must be in our heap range
-  if ((uint32_t)ptr < HEAP_START_ADDR || (uint32_t)ptr > HEAP_END_ADDR) {
+  if ((uint32_t)ptr < HEAP_START_ADDR || (uint32_t)ptr > HEAP_END_ADDR)
+  {
     return ret;
   }
 
   uint32_t target_addr = (uint32_t)ptr - MEMCB_SIZE;
-  if (target_addr < HEAP_START_ADDR || target_addr > HEAP_END_ADDR) {
+  if (target_addr < HEAP_START_ADDR || target_addr > HEAP_END_ADDR)
+  {
     return ret;
   }
 
-  MEMCB* target = (MEMCB*)target_addr;
+  MEMCB *target = (MEMCB *)target_addr;
 
   // Check that the block is where we expect
-  if (target->magic != MAGIC) {
+  if (target->magic != MAGIC)
+  {
     return ret;
   }
 
   // Check that we don't do a double free
-  if (target->allocated == FALSE) {
+  if (target->allocated == FALSE)
+  {
     return ret;
   }
 
   // Check that current task is owner
-  if (current_task && target->tid != current_task->tid) {
+  if (current_task && target->tid != current_task->tid)
+  {
     return ret;
   }
 
   target->allocated = FALSE;
   target->next = NULL;
 
-  MEMCB* prev_free = NULL;
-  MEMCB* next_free = NULL;
+  MEMCB *prev_free = NULL;
+  MEMCB *next_free = NULL;
 
   find_neighbors(target, &prev_free, &next_free);
 
   // Coalesce depending on adjacent blocks
   uint8_t prev_adj = (prev_free != NULL) &&
-                     ((uint8_t*)prev_free + MEMCB_SIZE + prev_free->memory_size  == (uint8_t*)target);
-  uint8_t next_adj = (next_free != NULL) && 
-                     ((uint8_t*)target + MEMCB_SIZE + target->memory_size == (uint8_t*)next_free);
+                     ((uint8_t *)prev_free + MEMCB_SIZE + prev_free->memory_size == (uint8_t *)target);
+  uint8_t next_adj = (next_free != NULL) &&
+                     ((uint8_t *)target + MEMCB_SIZE + target->memory_size == (uint8_t *)next_free);
 
-  if (prev_adj && next_adj) {
+  if (prev_adj && next_adj)
+  {
     prev_free->memory_size += MEMCB_SIZE + target->memory_size + MEMCB_SIZE + next_free->memory_size;
     prev_free->next = next_free->next;
     target->magic = ZEROED;
     next_free->magic = ZEROED;
-
-  } else if (prev_adj && !next_adj) {
+  }
+  else if (prev_adj && !next_adj)
+  {
     prev_free->memory_size += MEMCB_SIZE + target->memory_size;
     prev_free->next = next_free;
     target->magic = ZEROED;
-
-  } else if (!prev_adj && next_adj) {
+  }
+  else if (!prev_adj && next_adj)
+  {
     target->memory_size += MEMCB_SIZE + next_free->memory_size;
     target->next = next_free->next;
     next_free->magic = ZEROED;
 
     // Set head if needed
-    if (prev_free != NULL) {
+    if (prev_free != NULL)
+    {
       prev_free->next = target;
-    } else {
+    }
+    else
+    {
       free_list_h = target;
     }
-  } else { // Neither are adjacent, we can only insert
-    MEMCB** curr = &free_list_h;
-    while (*curr != NULL && (uint32_t)(*curr) < (uint32_t)target) {
+  }
+  else
+  { // Neither are adjacent, we can only insert
+    MEMCB **curr = &free_list_h;
+    while (*curr != NULL && (uint32_t)(*curr) < (uint32_t)target)
+    {
       curr = &(*curr)->next;
     }
 
@@ -291,43 +316,45 @@ int __k_mem_dealloc(void* ptr)
 }
 
 /**
- * @brief 
+ * @brief
  * This function frees the memory pointed to by ptr as long as the currently running task
  * is the owner of that block. This function also needs to check that ptr is valid before
  * attempting to free the memory, i.e. it has not been freed already, and the pointer is
- * at the start of the usable memory. 
- * 
+ * at the start of the usable memory.
+ *
  * A pointer to somewhere in the middle of an allocated block is not valid. If ptr is NULL,
  * no action is performed and returns RTX_OK. If the newly freed memory region is adjacent
- * to other free memory regions, they have to be merged immediately and the combined 
+ * to other free memory regions, they have to be merged immediately and the combined
  * region is re-integrated into the free list.
- * 
+ *
  * This function does not clear the content of the newly freed region.
 
  * @param ptr A pointer pointing to the start of an allocated block of memory.
  * @returns RTX_OK on successful deallocation, else RTX_ERR.
  */
-int k_mem_dealloc(void* ptr)
+int k_mem_dealloc(void *ptr)
 {
   int ret = RTX_ERR;
 
-  if (gMemState != MEM_INITIALIZED) {
+  if (gMemState != MEM_INITIALIZED)
+  {
     return ret;
   }
 
-  if (ptr == NULL) {
+  if (ptr == NULL)
+  {
     ret = RTX_OK;
     return ret;
   }
 
   // Call SVC #7
   __asm volatile(
-    "MOV r0, %1\n"
-    "SVC #7\n"
-    "MOV %0, r0\n"
-    : "=r" (ret)
-    : "r" (ptr)
-    : "r0");
+      "MOV r0, %1\n"
+      "SVC #7\n"
+      "MOV %0, r0\n"
+      : "=r"(ret)
+      : "r"(ptr)
+      : "r0");
 
   return ret;
 }
@@ -337,8 +364,10 @@ int __k_mem_count_extfrag(size_t size)
   int count = 0;
   MEMCB *curr = free_list_h;
 
-  while(curr!=NULL){
-    if(!curr->allocated && (curr->memory_size + sizeof(MEMCB))<size){
+  while (curr != NULL)
+  {
+    if (!curr->allocated && (curr->memory_size + sizeof(MEMCB)) < size)
+    {
       count++;
     }
     curr = curr->next;
@@ -351,23 +380,24 @@ int k_mem_count_extfrag(size_t size)
 {
   int ret = RTX_ERR;
 
-  if (gMemState != MEM_INITIALIZED) {
+  if (gMemState != MEM_INITIALIZED)
+  {
     return 0;
   }
 
-  if (size == 0) {
+  if (size == 0)
+  {
     return 0;
   }
 
   // Call SVC #8
   __asm volatile(
-    "MOV r0, %1\n"
-    "SVC #8\n"
-    "MOV %0, r0\n"
-    : "=r" (ret)
-    : "r" (size)
-    : "r0");
+      "MOV r0, %1\n"
+      "SVC #8\n"
+      "MOV %0, r0\n"
+      : "=r"(ret)
+      : "r"(size)
+      : "r0");
 
   return ret;
 }
-
