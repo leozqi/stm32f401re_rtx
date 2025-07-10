@@ -212,8 +212,12 @@ int __osCreateTask(uint32_t ptask, uint32_t stack_size, task_t *ptid)
   tasks[pid].state = READY;
   tasks[pid].psp = (uint32_t)task_stack;
   tasks[pid].stack_size = stack_size;
-
   *ptid = tasks[pid].tid;
+
+  // deadline stuff
+  tasks[pid].t_initial_deadline = 5;             // default deadline of 5 seconds (used for osSleep)
+  tasks[pid].t_abs_deadline = g_system_time + 5; // absolute deadline in terms of system time
+  tasks[pid].t_wake = 0;
 
   ret = RTX_OK;
   return ret;
@@ -458,4 +462,55 @@ void __osTaskExit(void)
   EXIT_CRITICAL_PENDSV();
 }
 
+/**
+ * @brief Calls the kernel function to pause task execution for a specified time frame
+ * @param timeInMs The number of milliseconds to sleep (halt execution)
+ */
+void osSleep(int timeInMs)
+{
+  __asm volatile(
+      "MOV r0, %1\n" // timeInMs
+      "SVC #9\n"
+      : // no return values
+      : "r"(timeInMs)
+      : "r0");
+}
 
+/**
+ * @brief Switch task state to SLEEPING and set its sleep time, run the schedular
+ * @param timeInMs The number of milliseconds to sleep (halt execution)
+ */
+void __osSleep(int timeInMs)
+{
+  ENTER_CRITICAL_PENDSV();
+  current_task->state = SLEEPING;
+  current_task->t_wake = g_system_time + timeInMs;
+
+  if (run_scheduler())
+  {
+    // Need to context switch
+    set_pendsv();
+  }
+
+  EXIT_CRITICAL_PENDSV();
+}
+
+/**
+ * @brief Switch task state back to READY and reset its deadline, run the schedular
+ */
+void osWakeUpTask(task_t pid)
+{
+  ENTER_CRITICAL_PENDSV();
+
+  tasks[pid].state = READY;
+  tasks[pid].t_wake = 0;
+  tasks[pid].t_abs_deadline = g_system_time + tasks[pid].t_initial_deadline; // set deadline back to intial
+
+  if (run_scheduler())
+  {
+    // Need to context switch
+    set_pendsv();
+  }
+
+  EXIT_CRITICAL_PENDSV();
+}

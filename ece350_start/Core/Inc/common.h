@@ -56,17 +56,17 @@
 #define ZEROED 0
 
 /* Colorful logging is fun */
-#define KNRM  "\x1B[0m"   // For restoring normal color
-#define KRED  "\x1B[31m"
-#define KYEL  "\x1B[33m"
-#define KBLU  "\x1B[34m"
-#define KMAG  "\x1B[35m"
+#define KNRM "\x1B[0m" // For restoring normal color
+#define KRED "\x1B[31m"
+#define KYEL "\x1B[33m"
+#define KBLU "\x1B[34m"
+#define KMAG "\x1B[35m"
 
-#define LOG_INFO(fmt, ...)  printf(KBLU "[INFO] " fmt KNRM "\r\n", ##__VA_ARGS__)
+#define LOG_INFO(fmt, ...) printf(KBLU "[INFO] " fmt KNRM "\r\n", ##__VA_ARGS__)
 #define LOG_INFO2(fmt, ...) printf(KMAG "[INFO] " fmt KNRM "\r\n", ##__VA_ARGS__)
-#define LOG_WARN(fmt, ...)  printf(KYEL "[WARN] " fmt KNRM "\r\n", ##__VA_ARGS__)
+#define LOG_WARN(fmt, ...) printf(KYEL "[WARN] " fmt KNRM "\r\n", ##__VA_ARGS__)
 #define LOG_ERROR(fmt, ...) printf(KRED "[ERROR] " fmt KNRM "\r\n", ##__VA_ARGS__)
-#define LOGGER_RESET        printf(KNRM);
+#define LOGGER_RESET printf(KNRM);
 
 /**** TYPES ****/
 enum task_state
@@ -74,6 +74,7 @@ enum task_state
     DORMANT = 0,
     READY,
     RUNNING,
+    SLEEPING = 3
 };
 
 typedef enum
@@ -102,6 +103,9 @@ typedef struct task_control_block
     U8 state;                  // task's state
     U16 stack_size;            // Must be a multiple of 8
     // your own fields at the end
+    int t_initial_deadline;
+    int t_abs_deadline;
+    int t_wake;
     U32 psp;
 } TCB;
 
@@ -110,8 +114,8 @@ typedef struct memory_control_block
     task_t tid;      // task ID
     U16 memory_size; // Must be a multiple of 8
     char allocated;
-    U8 _padding;     // Ensure members after are aligned to 4 bytes. Do not use!
-    U32 magic;       // Access this and check against MAGIC to ensure pointer is valid
+    U8 _padding; // Ensure members after are aligned to 4 bytes. Do not use!
+    U32 magic;   // Access this and check against MAGIC to ensure pointer is valid
     struct memory_control_block *next;
 } MEMCB;
 
@@ -120,5 +124,6 @@ typedef struct memory_control_block
 
 extern volatile TCB *current_task;
 extern volatile TCB *next_task;
+extern volatile int g_system_time;
 
 #endif /* INC_COMMON_H_ */

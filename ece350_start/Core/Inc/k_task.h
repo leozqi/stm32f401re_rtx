@@ -18,4 +18,7 @@ int osTaskInfo(task_t TID, TCB *task_copy); // K
 task_t osGetTID(void);
 int osTaskExit(void);
 
+void osSleep(int timeInMs); // P
+void osPeriodYield();
+
 #endif /* INC_K_TASK_H_ */
