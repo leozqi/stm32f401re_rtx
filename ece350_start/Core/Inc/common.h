@@ -108,6 +108,7 @@ typedef struct task_control_block
     int t_wake;
 
     U32 psp;
+    U32 deadline;              // task deadline (ms)
 } TCB;
 
 typedef struct memory_control_block

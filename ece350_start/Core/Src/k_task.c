@@ -1,5 +1,6 @@
 #include "common.h"
 #include "k_task.h"
+#include "k_mem.h"
 
 static volatile TCB tasks[MAX_TASKS];
 
@@ -134,25 +135,28 @@ static int is_valid_stack_size(task_t pid, uint32_t stack_size)
  * cannot be created because of invalid input(s) or the state of the RTX*/
 // Only parameter that should be set is the ptask entry address.
 /**
- * @brief If input TCB is valid, extracts the ptask, stack_size and pointer
+ *@brief If input TCB is valid, extracts the ptask, stack_size and pointer
  */
 
 int osCreateTask(TCB *task)
 {
-  if (gKernelState == KERNEL_UNINITIALIZED)
-  {
+  if (gKernelState == KERNEL_UNINITIALIZED) {
     return RTX_ERR;
-  }
-
-  if (task == NULL || task->ptask == NULL || task->stack_size < STACK_SIZE)
-  {
+  } else if (task == NULL) {
+    return RTX_ERR;
+  } else if (task->ptask == NULL || task->stack_size < STACK_SIZE) {
     return RTX_ERR;
   }
 
   int rt_status = 0;
-
   uint32_t ptask = (uint32_t)(task->ptask);
   uint32_t stack_size = (uint32_t)(task->stack_size);
+
+  // Lab manual: "osCreateTask must create a task with a default deadline of 5ms
+  // TODO: Is this value changed by what is currently present in the TCB?
+  // If not, change below
+  uint32_t deadline = (task->deadline > 0) ? task->deadline : 5;
+
   task_t *tid = &(task->tid);
 
   // Call SVC #1 with ptask as argument in R0
@@ -160,60 +164,52 @@ int osCreateTask(TCB *task)
       "MOV r0, %1\n" // ptask
       "MOV r1, %2\n" // stack_size
       "MOV r2, %3\n" // ptid
+      "MOV r3, %4\n" // deadline
       "SVC #1\n"
       "MOV %0, r0\n"
       : "=r"(rt_status)
-      : "r"(ptask), "r"(stack_size), "r"(tid)
-      : "r0", "r1", "r2");
-
+      : "r"(ptask), "r"(stack_size), "r"(deadline), "r"(tid)
+      : "r0", "r1", "r2", "r3"
+  );
   return rt_status;
 }
 
-int __osCreateTask(uint32_t ptask, uint32_t stack_size, task_t *ptid)
+int __osCreateTask(uint32_t ptask, uint32_t stack_size, uint32_t deadline, task_t *ptid)
 {
   int ret = RTX_ERR;
 
   ret = is_valid_ptask(ptask);
-  if (ret < 0)
-  {
+  if (ret < 0) {
     return ret;
   }
 
   task_t pid;
   ret = get_free_pid(&pid, stack_size);
-  if (ret < 0)
-  {
+  if (ret < 0) {
     return ret;
   }
 
-  ret = is_valid_stack_size(pid, stack_size);
-  if (ret < 0)
-  {
-    return ret;
+  // Dynamically allocate stack space for the task
+  TCB *tmp = 
+  current_task = &tasks[pid];
+  uint32_t *task_stack = (uint32_t *)k_mem_alloc(stack_size);
+  if (task_stack == NULL) {
+    return RTX_ERR;
   }
-
-  uint8_t is_new = tasks[pid].stack_size == 0;
-  if (is_new)
-  {
-    tasks[pid].stack_high = tasks[pid - 1].stack_high - stack_size;
-  }
-
-  uint32_t *task_stack = (uint32_t *)tasks[pid].stack_high;
-
+  tasks[pid].stack_size = stack_size;
+  tasks[pid].stack_high = (uint32_t)task_stack; // TODO this assumes returned pointer;
+                                                // is HIGHEST addr in stack.
+  // Construct initial frame for task
   *(--task_stack) = 1 << 24; // xPSR to Thumb
   *(--task_stack) = ptask;   // Set PC to ptask
-
-  for (int i = 0; i < 14; ++i)
-  {
-    *(--task_stack) = 0xA;
+  for (int i = 0; i < 14; ++i) {
+    *(--task_stack) = 0xA; // Nothing is in other registers so put dummy values.
   }
 
+  tasks[pid].deadline = deadline;
   tasks[pid].ptask = (void (*)(void *))ptask;
   tasks[pid].state = READY;
   tasks[pid].psp = (uint32_t)task_stack;
-  tasks[pid].stack_size = stack_size;
-
-  *ptid = tasks[pid].tid;
 
   // deadline stuff
   tasks[pid].t_initial_deadline = 5;             // default deadline of 5 seconds (used for osSleep)
@@ -408,6 +404,7 @@ int osTaskInfo(task_t TID, TCB *task_copy)
   }
 
   // Copy over fields (so TCB in tasks cannot be modified later)
+  task_copy->deadline = tasks[TID].deadline;
   task_copy->psp = tasks[TID].psp;
   task_copy->ptask = tasks[TID].ptask;
   task_copy->stack_high = tasks[TID].stack_high;
