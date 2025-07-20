@@ -1,6 +1,7 @@
 #include "common.h"
 #include "k_task.h"
 #include "k_mem.h"
+#include "heap.h"
 
 static kernel_state_t gKernelState = KERNEL_UNINITIALIZED;
 static TCB tasks[MAX_TASKS];
@@ -17,7 +18,7 @@ static TCB *ready[MAX_TASKS+1]; // index 0 unused.
 static U32 rq_size = 0;
 
 
-static inline bool higher_priority(TCB *a, TCB *b)
+static inline bool longer_deadline(TCB *a, TCB *b)
 {
   if (a->deadline_abs == b->deadline_abs) {
     return (a->tid > b->tid);
@@ -26,53 +27,44 @@ static inline bool higher_priority(TCB *a, TCB *b)
 }
 
 
-static volatile void ready_queue_insert(TCB *task)
+static inline void ready_queue_insert(TCB *task)
 {
-  ready[++rq_size] = task;
-
-  // Swim operation
-  TCB *swp = NULL;
-  for (U32 k = rq_size; k > 1 && higher_priority(ready[k/2], ready[k]); k = k/2) {
-    // Swap positions k/2 and k in array
-    swp = ready[k/2];
-    ready[k/2] = ready[k];
-    ready[k] = swp;
-  }
+  heap_insert(ready, &rq_size, task, &longer_deadline);
 }
 
 
-static inline void ready_queue_exchange(uint32_t a, uint32_t b)
+static inline TCB *ready_queue_pop()
 {
-  TCB *swp = ready[a];
-  ready[a] = ready[b];
-  ready[b] = swp;
+  return heap_pop(ready, &rq_size, &longer_deadline);
 }
 
 
-static TCB *ready_queue_pop()
+/**
+ * Sleep queue implementation using heap.
+ * Almost awake is on top.
+ */
+static TCB *sleeping[MAX_TASKS+1];
+static U32 sleep_size = 0;
+
+
+static inline bool longer_sleep(TCB *a, TCB *b)
 {
-  if (rq_size == 0) {
-    return NULL;
+  if (a->deadline_wakeup == b->deadline_wakeup) {
+    return (a->tid > b->tid);
   }
+  return (a->deadline_wakeup > b->deadline_wakeup);
+}
 
-  TCB *earliest = ready[1];
-  ready_queue_exchange(1, rq_size--);
-  ready[rq_size+1] = NULL;
 
-  // Sink operation
-  for (U32 k = 1; 2*k <= rq_size;) {
-    U32 j = 2*k;
-    if (j < rq_size && higher_priority(ready[j], ready[j+1])) {
-      j++;
-    }
-    if (!higher_priority(ready[k], ready[j])) {
-      break;
-    }
-    ready_queue_exchange(k, j);
-    k = j;
-  }
+static inline void sleeping_insert(TCB *task)
+{
+  heap_insert(sleeping, &sleep_size, task, &longer_sleep);
+}
 
-  return earliest;
+
+static inline TCB *sleeping_pop()
+{
+  return heap_pop(sleeping, &sleep_size, &longer_sleep);
 }
 
 
@@ -95,7 +87,7 @@ void null_task(void)
  * +---------------------------+--------------+
  * | 0x20018000 = MSP_INIT_VAL |              |
  * |                           | KERNEL STACK |
- * | +KERNEL_STACK_SIZE        |              |
+ * | -KERNEL_STACK_SIZE        |              |
  * +---------------------------+--------------+
  * |                             FREE SPACE   |
  * +---------------------------+--------------+
@@ -460,7 +452,7 @@ void osSleep(int timeInMs)
 }
 
 /**
- * @brief Switch task state to SLEEPING and set its sleep time, run the schedular
+ * @brief Switch task state to SLEEPING and set its sleep time, run the scheduler
  * @param timeInMs The number of milliseconds to sleep (halt execution)
  */
 void __osSleep(int timeInMs)
@@ -469,11 +461,11 @@ void __osSleep(int timeInMs)
   g_current_task->state = SLEEPING;
   g_current_task->deadline_wakeup = g_system_time + timeInMs;
 
-  if (find_earlier())
-  {
-    // Need to context switch
-    set_pendsv();
+  g_next_task = ready_queue_pop();
+  if (g_next_task == NULL) {
+    g_next_task = &tasks[TID_NULL];
   }
+  set_pendsv();
 
   EXIT_CRITICAL_PENDSV();
 }
