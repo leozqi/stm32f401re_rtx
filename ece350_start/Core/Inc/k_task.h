@@ -10,15 +10,15 @@
 #ifndef INC_K_TASK_H_
 #define INC_K_TASK_H_
 
-void osKernelInit(void);     // P
-int osCreateTask(TCB *task); // K
-int osKernelStart(void);     // P
+void osKernelInit(void);
+int osCreateTask(TCB *task);
+int osKernelStart(void);
 void osYield(void);
-int osTaskInfo(task_t TID, TCB *task_copy); // K
+int osTaskInfo(task_t TID, TCB *task_copy);
 task_t osGetTID(void);
 int osTaskExit(void);
 
-void osSleep(int timeInMs); // P
+void osSleep(int timeInMs);
 void osPeriodYield();
 
 #endif /* INC_K_TASK_H_ */

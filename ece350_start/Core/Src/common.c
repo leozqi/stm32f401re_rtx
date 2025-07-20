@@ -17,7 +17,7 @@
 // stored in RAM underneath our stack.
 
 extern void __osKernelInit(void);
-extern int __osCreateTask(uint32_t ptask, uint32_t stack_size, task_t *ptid);
+extern int __osCreateTask(TCB *ref_t);
 extern int __osKernelStart(void);
 extern void __osYield(void);
 extern void __osTaskExit(void);
@@ -45,11 +45,11 @@ void SVC_Handler_Main(unsigned int *svc_args)
    */
   switch (svc_number)
   {
-  case (0): // OS init
+  case (0):
     __osKernelInit();
     break;
-  case (1): // osCreateTask
-    svc_args[0] = __osCreateTask(svc_args[0], svc_args[1], (task_t *)svc_args[2]);
+  case (1):
+    svc_args[0] = __osCreateTask(svc_args[0]);
     break;
   case (2): // osKernelStart
     svc_args[0] = __osKernelStart();
