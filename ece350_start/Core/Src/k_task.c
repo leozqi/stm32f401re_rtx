@@ -469,6 +469,38 @@ void __osSleep(int timeInMs)
 
   EXIT_CRITICAL_PENDSV();
 }
+void osPeriodYield(){
+  __asm volatile("SVC #10\n");
+}
+
+void __osPeriodYield(){
+
+  ENTER_CRITICAL_PENDSV();
+
+
+  //set task to sleeping until next period
+  g_current_task->state = SLEEPING; 
+
+  //new abs deadline for next period
+
+  g_current_task ->deadline_abs = g_system_time +g_current_task->deadline_initial;
+
+  //find sleep time until next period
+  uint32_t sleep_time = g_current_task ->deadline_abs;
+
+  g_current_task->deadline_wakeup = sleep_time; //update deadline for next period
+
+  sleeping_insert(g_current_task); //add to sleep queue
+
+
+  //get next task to run
+  g_next_task = ready_queue_pop();
+  if(g_next_task == NULL){
+    g_next_task = &tasks[TID_NULL];
+  }
+  set_pendsv(); //for context switch
+  EXIT_CRITICAL_PENDSV();
+}
 
 /**
  * @brief Switch task state back to READY and reset its deadline, run the schedular
