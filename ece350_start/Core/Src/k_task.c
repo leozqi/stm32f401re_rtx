@@ -487,3 +487,67 @@ void osWakeUpTask(task_t pid)
 
   EXIT_CRITICAL_PENDSV();
 }
+
+
+int osCreateDeadlineTask(int deadline, TCB* task){
+  if(gKernelState !=KERNEL_INITIALIZED || task == NULL ){
+    return RTX_ERR;
+  }
+  if(task->ptask == NULL||deadline <= 0 || task ->stack_size < STACK_SIZE){
+    return RTX_ERR;
+  }
+   
+  U32 ptask = (U32)(task ->ptask);
+  U32 stack_size = task ->stack_size;
+
+  if(is_valid_ptask(ptask) != RTX_OK){ //checks if valid address
+    return RTX_ERR;
+  }
+  
+  ENTER_CRITICAL_PENDSV();
+
+  //find free task slot
+  task_t pid;
+  if(get_free_pid(&pid, stack_size) != RTX_OK){
+    return RTX_ERR;
+  }
+
+  //Allocate stack
+  U32 *task_stack = (U32*)k_mem_alloc(stack_size);
+  if (task_stack == NULL){
+    return RTX_ERR;
+  }
+
+  //Setup stack (top-down) with dummy frame
+
+  uint32_t *sp = task_stack + (stack_size / sizeof(U32));
+  *(--sp) = 1<< 24; //xPSR
+  *(--sp) = ptask; //pc
+  for (int i = 0; i < 14; i++){
+    *(--sp) = 0xA; //dummy values
+  }
+
+  //intitalize TCB
+  TCB *new_task = &task[pid];
+  new_task->ptask = (void(*)(void(*)))ptask;
+  new_task ->psp = (uint32_t) sp;
+  new_task ->stack_size = stack_size;
+  new_task ->state = READY;
+  new_task->tid = pid;
+  
+  new_task->deadline = deadline;
+  new_task->t_initial_deadline = deadline;
+  new_task->t_abs_deadline = g_system_time + deadline;
+  new_task->t_wake = 0;
+
+  task->tid = pid;
+
+
+  //prempt if new task's deadline is sooner
+  if(current_task !=NULL &&current_task ->state == RUNNING && new_task->t_abs_deadline < current_task ->t_abs_deadline){
+    set_pendsv(); //context switch
+  }
+  EXIT_CRITICAL_PENDSV();
+  return RTX_OK;
+
+}

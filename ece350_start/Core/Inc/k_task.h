@@ -20,5 +20,6 @@ int osTaskExit(void);
 
 void osSleep(int timeInMs);
 void osPeriodYield();
+int osCreateDeadlineTask(int deadline, TCB* task);
 
 #endif /* INC_K_TASK_H_ */
