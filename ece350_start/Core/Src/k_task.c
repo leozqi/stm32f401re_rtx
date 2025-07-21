@@ -497,30 +497,59 @@ int osCreateDeadlineTask(int deadline, TCB* task){
     return RTX_ERR;
   }
    
-  U32 ptask = (U32)(task ->ptask);
-  U32 stack_size = task ->stack_size;
+  uint32_t ptask = (uint32_t)(task->ptask);
+  //uint32_t stack_size = task->stack_size;
 
-  if(is_valid_ptask(ptask) != RTX_OK){ //checks if valid address
+  if(ptask <FLASH_START_ADDR || ptask > FLASH_END_ADDR){ //checks if valid task function address
     return RTX_ERR;
   }
   
   ENTER_CRITICAL_PENDSV();
 
   //find free task slot
-  task_t pid;
-  if(get_free_pid(&pid, stack_size) != RTX_OK){
+  task_t tid = 0;
+  uint8_t need_alloc = 1;
+
+  for(uint32_t i= MAX_TASKS-1; i != 0; --i){
+    if(tasks[i].state == DORMANT){
+      tid = i;
+      if(tasks[i].stack_size >= task->stack_size){
+      need_alloc = 0;
+      break;
+    }
+  }
+  }
+
+  if(tid == 0){ //no free task slot
+    EXIT_CRITICAL_PENDSV();
     return RTX_ERR;
   }
 
-  //Allocate stack
-  U32 *task_stack = (U32*)k_mem_alloc(stack_size);
-  if (task_stack == NULL){
-    return RTX_ERR;
+  //stack allocation
+  if(need_alloc){
+    uint32_t stack_low;
+
+    //destroy old stack if stack_high isn't default
+    if (tasks[tid].stack_high != 0x00){
+      stack_low = tasks[tid].stack_high -tasks[tid].stack_size;
+      if(k_mem_dealloc((void*)stack_low)!= RTX_OK){
+        EXIT_CRITICAL_PENDSV();
+        return RTX_ERR;
+      }
+    }
+    //Allocate new stack space
+    stack_low = (uint32_t)__k_mem_alloc(task->stack_size);
+    if(stack_low ==0){
+      EXIT_CRITICAL_PENDSV();
+      return RTX_ERR;
+    }
+    tasks[tid].stack_high = stack_low +task->stack_size;
+
   }
 
   //Setup stack (top-down) with dummy frame
 
-  uint32_t *sp = task_stack + (stack_size / sizeof(U32));
+  uint32_t *sp = (uint32_t*)tasks[tid].stack_high;
   *(--sp) = 1<< 24; //xPSR
   *(--sp) = ptask; //pc
   for (int i = 0; i < 14; i++){
@@ -528,23 +557,28 @@ int osCreateDeadlineTask(int deadline, TCB* task){
   }
 
   //intitalize TCB
-  TCB *new_task = &task[pid];
-  new_task->ptask = (void(*)(void(*)))ptask;
-  new_task ->psp = (uint32_t) sp;
-  new_task ->stack_size = stack_size;
-  new_task ->state = READY;
-  new_task->tid = pid;
+
+  tasks[tid].ptask = task->ptask;
+  tasks[tid].psp = (uint32_t) sp;
+  tasks[tid].stack_size = task->stack_size;
+  tasks[tid].state = READY;
+  tasks[tid].tid = tid;
   
-  new_task->deadline = deadline;
-  new_task->t_initial_deadline = deadline;
-  new_task->t_abs_deadline = g_system_time + deadline;
-  new_task->t_wake = 0;
+  tasks[tid].deadline_initial = deadline;
+  tasks[tid].deadline_wakeup = 0;
+  tasks[tid].deadline_abs = g_system_time + deadline;
 
-  task->tid = pid;
+  //add task to ready queue
+  ready_queue_insert(&tasks[tid]);
 
+  task->tid =tid; //set tid in reference task
 
   //prempt if new task's deadline is sooner
-  if(current_task !=NULL &&current_task ->state == RUNNING && new_task->t_abs_deadline < current_task ->t_abs_deadline){
+  if(g_current_task !=NULL &&g_current_task ->state == RUNNING && tasks[tid].deadline_abs < g_current_task ->deadline_abs){
+    g_current_task->state = READY;
+    ready_queue_insert(g_current_task);
+    g_next_task = &tasks[tid];
+
     set_pendsv(); //context switch
   }
   EXIT_CRITICAL_PENDSV();
