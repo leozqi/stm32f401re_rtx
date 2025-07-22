@@ -6,6 +6,7 @@
  */
 
 #include "common.h"
+#include "k_task.h"
 
 // OS MEMORY MAP CONFIGURATION DETAILS
 // -----------------------------------
@@ -16,16 +17,10 @@
 // We may have a maximum of MAX_TASKS, whose operating information will be
 // stored in RAM underneath our stack.
 
-extern void __osKernelInit(void);
-extern int __osCreateTask(TCB *ref_t);
-extern int __osKernelStart(void);
-extern void __osYield(void);
-extern void __osTaskExit(void);
-extern task_t __osGetTID(void);
-
 extern void *__k_mem_alloc(size_t size);
 extern int __k_mem_dealloc(void *ptr);
 extern int __k_mem_count_extfrag(size_t size);
+
 
 void SVC_Handler_Main(unsigned int *svc_args)
 {

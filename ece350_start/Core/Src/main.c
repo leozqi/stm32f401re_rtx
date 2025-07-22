@@ -66,32 +66,29 @@ int main(void)
 #ifdef PUBLIC_TEST_CASE_1
 
 void Task1(void *) {
-   for (int i = 0; i < 3; ++i){
+  while(1){
      printf("1\r\n");
      for (int i_cnt = 0; i_cnt < 5000; i_cnt++);
      osYield();
    }
-   while(1);
 }
 
 
 void Task2(void *) {
-  for (int i = 0; i < 3; ++i){
+  while(1) {
      printf("2\r\n");
      for (int i_cnt = 0; i_cnt < 5000; i_cnt++);
      osYield();
-   }
-  while(1);
+  }
 }
 
 
 void Task3(void *) {
-   for (int i = 0; i < 3; ++i){
+   while(1) {
      printf("3\r\n");
      for (int i_cnt = 0; i_cnt < 5000; i_cnt++);
      osYield();
    }
-   while(1);
 }
 
 int main(void)

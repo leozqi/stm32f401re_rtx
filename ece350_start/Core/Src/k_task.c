@@ -10,64 +10,6 @@ TCB *g_current_task = NULL; // used to context switch in stm32f4xx_it.c
 TCB *g_next_task = NULL;
 
 
-/**
- * Ready queue implementation using heap.
- * Minimum deadline is on top.
- */
-static TCB *ready[MAX_TASKS+1]; // index 0 unused.
-static U32 rq_size = 0;
-
-
-static inline bool longer_deadline(TCB *a, TCB *b)
-{
-  if (a->deadline_abs == b->deadline_abs) {
-    return (a->tid > b->tid);
-  }
-  return (a->deadline_abs > b->deadline_abs);
-}
-
-
-static inline void ready_queue_insert(TCB *task)
-{
-  heap_insert(ready, &rq_size, task, &longer_deadline);
-}
-
-
-static inline TCB *ready_queue_pop()
-{
-  return heap_pop(ready, &rq_size, &longer_deadline);
-}
-
-
-/**
- * Sleep queue implementation using heap.
- * Almost awake is on top.
- */
-static TCB *sleeping[MAX_TASKS+1];
-static U32 sleep_size = 0;
-
-
-static inline bool longer_sleep(TCB *a, TCB *b)
-{
-  if (a->deadline_wakeup == b->deadline_wakeup) {
-    return (a->tid > b->tid);
-  }
-  return (a->deadline_wakeup > b->deadline_wakeup);
-}
-
-
-static inline void sleeping_insert(TCB *task)
-{
-  heap_insert(sleeping, &sleep_size, task, &longer_sleep);
-}
-
-
-static inline TCB *sleeping_pop()
-{
-  return heap_pop(sleeping, &sleep_size, &longer_sleep);
-}
-
-
 void osKernelInit(void)
 {
   __asm volatile("SVC #0");
@@ -271,7 +213,7 @@ int __osKernelStart(void)
 }
 
 
-static bool find_earlier(void)
+bool find_earlier(void)
 {
   // Peek in priority queue
   if (ready[1]->deadline_abs < g_current_task->deadline_abs) {
@@ -286,7 +228,7 @@ static bool find_earlier(void)
 }
 
 
-static void set_pendsv(void)
+void set_pendsv(void)
 {
   // Trigger PendSV by setting PENDSVSET bit (bit 28) in ICSR (0xE000ED04)
   __asm volatile(             // See architecture manual b3.2.2.

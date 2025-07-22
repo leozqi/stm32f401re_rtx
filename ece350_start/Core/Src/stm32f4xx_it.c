@@ -23,6 +23,8 @@
 #include <stdio.h>
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include "heap.h"
+#include "k_task.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -58,7 +60,7 @@
 /* External variables --------------------------------------------------------*/
 
 /* USER CODE BEGIN EV */
-int g_system_time = 0;
+uint32_t g_system_time = 0;
 /* USER CODE END EV */
 
 /******************************************************************************/
@@ -216,6 +218,23 @@ void SysTick_Handler(void)
   /* USER CODE BEGIN SysTick_IRQn 1 */
   g_system_time++; // Increment global timer
 
+  TCB *to_wakeup = NULL;
+  if (sleep_size > 0) {
+    while (sleeping[1]->deadline_wakeup >= g_system_time) {
+      to_wakeup = sleeping_pop();
+      to_wakeup->state = READY;
+      to_wakeup->deadline_wakeup = 0;
+      to_wakeup->deadline_abs = g_system_time + to_wakeup->deadline_initial;
+      ready_queue_insert(sleeping_pop());
+    }
+
+    if (to_wakeup != NULL) {
+      // We woke up at least one sleeping task
+      if (find_earlier()) {
+        set_pendsv();
+      }
+    }
+  }
   /* USER CODE END SysTick_IRQn 1 */
 }
 
