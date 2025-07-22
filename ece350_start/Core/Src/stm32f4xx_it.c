@@ -173,7 +173,6 @@ void DebugMon_Handler(void)
   /* USER CODE END DebugMonitor_IRQn 1 */
 }
 
-
 /**
  * @brief This function handles Pendable request for system service.
  */
@@ -181,17 +180,17 @@ __attribute__((naked)) void PendSV_Handler(void)
 {
   __asm volatile(
       // 1. Save current context
-      "MRS r0, PSP\n"           // Get current PSP
-      "STMDB r0!, {r4-r11}\n"   // Save registers r4-r11
+      "MRS r0, PSP\n"             // Get current PSP
+      "STMDB r0!, {r4-r11}\n"     // Save registers r4-r11
       "LDR r1, =g_current_task\n" // Get address of current_task pointer
-      "LDR r2, [r1]\n"          // Get current TCB address
-      "STR r0, [r2, #16]\n"     // Store PSP at offset 16 (psp field)
+      "LDR r2, [r1]\n"            // Get current TCB address
+      "STR r0, [r2, #16]\n"       // Store PSP at offset 16 (psp field)
 
       // 2. Load next context
       "LDR r1, =g_next_task\n"    // Get address of next_task pointer
-      "LDR r2, [r1]\n"          // Get next TCB address
+      "LDR r2, [r1]\n"            // Get next TCB address
       "LDR r1, =g_current_task\n" // Get address of current_task pointer again
-      "STR r2, [r1]\n"          // Set current_task = next_task
+      "STR r2, [r1]\n"            // Set current_task = next_task
 
       // 3. Restore registers for next task
       "LDR r0, [r2, #16]\n"   // Load next task's PSP
@@ -219,18 +218,25 @@ void SysTick_Handler(void)
   g_system_time++; // Increment global timer
 
   TCB *to_wakeup = NULL;
-  if (sleep_size > 0) {
-    while (sleeping[1]->deadline_wakeup >= g_system_time) {
+  if (sleep_size > 0)
+  {
+    while (sleeping[1]->deadline_wakeup >= g_system_time)
+    {
       to_wakeup = sleeping_pop();
-      to_wakeup->state = READY;
-      to_wakeup->deadline_wakeup = 0;
-      to_wakeup->deadline_abs = g_system_time + to_wakeup->deadline_initial;
-      ready_queue_insert(sleeping_pop());
+
+      osWakeUpTask(to_wakeup->tid);
+
+      // to_wakeup->state = READY;
+      // to_wakeup->deadline_wakeup = 0;
+      // to_wakeup->deadline_abs = g_system_time + to_wakeup->deadline_initial;
+      // ready_queue_insert(sleeping_pop());
     }
 
-    if (to_wakeup != NULL) {
+    if (to_wakeup != NULL)
+    {
       // We woke up at least one sleeping task
-      if (find_earlier()) {
+      if (find_earlier())
+      {
         set_pendsv();
       }
     }
