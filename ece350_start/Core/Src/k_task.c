@@ -87,7 +87,7 @@ int osCreateTask(TCB *task)
     return RTX_ERR;
   }
 
-  task->deadline_initial = 5000;
+  task->deadline_initial = 5; // systick is triggered every 5 ms
 
   int rt_status = 0;
   __asm volatile(

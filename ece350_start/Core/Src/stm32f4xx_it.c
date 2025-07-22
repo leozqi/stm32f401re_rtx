@@ -226,6 +226,7 @@ void SysTick_Handler(void)
 
       osWakeUpTask(to_wakeup->tid);
 
+      // done in osWakeUpTask function
       // to_wakeup->state = READY;
       // to_wakeup->deadline_wakeup = 0;
       // to_wakeup->deadline_abs = g_system_time + to_wakeup->deadline_initial;
