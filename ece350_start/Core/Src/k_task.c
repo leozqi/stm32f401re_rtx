@@ -185,6 +185,13 @@ int __osCreateTask(uint32_t tcb_addr)
 
   ready_queue_insert(&tasks[tid]);
 
+  // preempt if new task's deadline is sooner
+  if (g_current_task != NULL) {
+    if (find_earlier()) {
+      set_pendsv();
+    }
+  }
+
   return RTX_OK;
 }
 
@@ -211,11 +218,6 @@ int osCreateDeadlineTask(int deadline, TCB* task)
     : "r"(task)
     : "r0"
   );
-
-  // preempt if new task's deadline is sooner
-  if (find_earlier()) {
-    set_pendsv();
-  }
 
   return rt_status;
 }
