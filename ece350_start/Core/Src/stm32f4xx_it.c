@@ -221,7 +221,7 @@ void SysTick_Handler(void)
 
     TCB *to_wakeup = NULL;
     if (sleep_size > 0) {
-      while (sleeping[1]->deadline_wakeup >= g_system_time) {
+      while (sleep_size > 0 && g_system_time >= sleeping[1]->deadline_wakeup) {
         to_wakeup = sleeping_pop();
         osWakeUpTask(to_wakeup->tid);
       }
