@@ -6,6 +6,7 @@
  */
 
 #include "common.h"
+#include "k_task.h"
 
 // OS MEMORY MAP CONFIGURATION DETAILS
 // -----------------------------------
@@ -16,16 +17,10 @@
 // We may have a maximum of MAX_TASKS, whose operating information will be
 // stored in RAM underneath our stack.
 
-extern void __osKernelInit(void);
-extern int __osCreateTask(uint32_t ptask, uint32_t stack_size, task_t *ptid);
-extern int __osKernelStart(void);
-extern void __osYield(void);
-extern void __osTaskExit(void);
-extern task_t __osGetTID(void);
-
-extern void* __k_mem_alloc(size_t size);
-extern int __k_mem_dealloc(void* ptr);
+extern void *__k_mem_alloc(size_t size);
+extern int __k_mem_dealloc(void *ptr);
 extern int __k_mem_count_extfrag(size_t size);
+
 
 void SVC_Handler_Main(unsigned int *svc_args)
 {
@@ -45,11 +40,11 @@ void SVC_Handler_Main(unsigned int *svc_args)
    */
   switch (svc_number)
   {
-  case (0): // OS init
+  case (0):
     __osKernelInit();
     break;
-  case (1): // osCreateTask
-    svc_args[0] = __osCreateTask(svc_args[0], svc_args[1], (task_t *)svc_args[2]);
+  case (1):
+    svc_args[0] = __osCreateTask(svc_args[0]);
     break;
   case (2): // osKernelStart
     svc_args[0] = __osKernelStart();
@@ -67,11 +62,19 @@ void SVC_Handler_Main(unsigned int *svc_args)
     svc_args[0] = (uint32_t)__k_mem_alloc(svc_args[0]);
     break;
   case (7):
-    svc_args[0] = __k_mem_dealloc((void*)svc_args[0]);
+    svc_args[0] = __k_mem_dealloc((void *)svc_args[0]);
     break;
   case (8):
     svc_args[0] = __k_mem_count_extfrag(svc_args[0]);
     break;
+  case (9):
+    __osSleep(svc_args[0]);
+    break;
+  case (10):
+    __osPeriodYield();
+    break;
+  case (11):
+    __osSetDeadline(svc_args[0], svc_args[1]);
   default:
     printf("ERROR: Unknown SVC number '%u'\r\n", svc_number);
     STOP_CPU;

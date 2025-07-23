@@ -12,8 +12,17 @@ MEMCB *free_list_h = NULL;
 
 int k_mem_init(void)
 {
-  g_heap_start = (uint32_t)(&_img_end) + 0x200; // some groups add an offset just in case ;)
+  if (gKernelState != KERNEL_INITIALIZED) {
+    return RTX_ERR; // From lab manual
+  }
+
+  g_heap_start = (uint32_t)(&_img_end); // some groups add an offset just in case ;)
   g_heap_end = (uint32_t)(&_estack) - (uint32_t)(&_Min_Stack_Size);
+
+#ifdef KDEBUG
+  printf("k_mem_init:\tg_heap_start %#010lx\r\n", g_heap_start);
+  printf("k_mem_init:\tg_heap_end %#010lx\r\n", g_heap_end);
+#endif
 
   gMemState = MEM_INITIALIZED;
 
@@ -47,7 +56,7 @@ void *freelist_pop(size_t size, MEMCB *free_block, MEMCB *prev_block)
     // free_block->memory_size = size; // use the block's initial memory size instead of requested size
     free_block->magic = MAGIC;
     free_block->next = NULL; // just in case...
-    free_block->tid = current_task->tid;
+    free_block->tid = g_current_task->tid;
   }
   else
   {
@@ -73,7 +82,7 @@ void *freelist_pop(size_t size, MEMCB *free_block, MEMCB *prev_block)
     free_block->memory_size = size;
     free_block->magic = MAGIC;
     free_block->next = NULL; // just in case...
-    free_block->tid = current_task->tid;
+    free_block->tid = g_current_task->tid;
 
     // Insert leftover into freelist in addr order
     MEMCB *prev_block = NULL;
@@ -180,8 +189,6 @@ void *__k_mem_alloc(size_t size)
   dump_freelist();
 #endif
 
-  task_t tid = (current_task) ? current_task->tid : 0; // if no current tasks, use tid = 0 (assign memory to kernel)
-
   size = (size % 4 == 0) ? size : size + (4 - (size % 4)); // pad the size to make it multiple of 4 bytes
 
   void *mem_block = freelist_parse(size);
@@ -251,7 +258,7 @@ int __k_mem_dealloc(void *ptr)
   }
 
   // Check that current task is owner
-  if (current_task && target->tid != current_task->tid)
+  if (g_current_task && target->tid != g_current_task->tid)
   {
     return ret;
   }
