@@ -25,6 +25,7 @@ void osPeriodYield();
 int osCreateDeadlineTask(int deadline, TCB* task);
 int osSetDeadline(int deadline, task_t TID);
 void osWakeUpTask(task_t pid);
+int osSetDeadline(int deadline, task_t TID);
 
 void switch_to_earliest_task(void); // also calls set_pendsv for you.
 void set_pendsv(void);
@@ -38,5 +39,7 @@ extern void __osTaskExit(void);
 extern task_t __osGetTID(void);
 extern void __osSleep(int timeInMs);
 extern void __osPeriodYield(void);
+extern int __osSetDeadline(int deadline, task_t TID);
+
 
 #endif /* INC_K_TASK_H_ */

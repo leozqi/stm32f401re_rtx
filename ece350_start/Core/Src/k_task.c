@@ -518,3 +518,42 @@ void osWakeUpTask(task_t pid)
   EXIT_CRITICAL_PENDSV();
 }
 
+
+int osSetDeadline(int deadline, task_t TID)
+{
+  // TODO: DRY
+  if (TID >= MAX_TASKS) {
+    return RTX_ERR;
+  } else if (tasks[TID].state == DORMANT) {
+    return RTX_ERR;
+  } else if (deadline < 0) {
+    return RTX_ERR;
+  }
+
+  int rt_status = 0;
+  __asm volatile(
+      "MOV r0, %1\n"
+      "MOV r1, %2\n"
+      "SVC #1\n"
+      "MOV %0, r0\n"
+      : "=r"(rt_status)
+      : "r"(deadline), "r"(TID)
+      : "r0", "r1"
+  );
+  return rt_status;
+}
+
+
+int __osSetDeadline(int deadline, task_t TID)
+{
+  ENTER_CRITICAL_PENDSV();
+  tasks[TID].deadline_initial = deadline;
+  tasks[TID].deadline_abs = g_system_time + deadline; // Need clarification from Maran as idk what the manual means
+  EXIT_CRITICAL_PENDSV();
+
+  switch_to_earliest_task(); // the function turns off systick
+
+  return RTX_OK;
+}
+
+
