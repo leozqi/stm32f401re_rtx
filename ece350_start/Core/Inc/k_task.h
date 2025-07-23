@@ -24,8 +24,9 @@ void osSleep(int timeInMs);
 void osPeriodYield();
 int osCreateDeadlineTask(int deadline, TCB* task);
 int osSetDeadline(int deadline, task_t TID);
+void osWakeUpTask(task_t pid);
 
-bool find_earlier(void);
+void switch_to_earliest_task(void); // also calls set_pendsv for you.
 void set_pendsv(void);
 
 

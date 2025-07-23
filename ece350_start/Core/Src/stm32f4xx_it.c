@@ -217,6 +217,7 @@ void SysTick_Handler(void)
   /* USER CODE BEGIN SysTick_IRQn 1 */
   if (gKernelState == KERNEL_RUNNING) {
     g_system_time++; // Increment global timer
+    switch_to_earliest_task();
 
     TCB *to_wakeup = NULL;
     if (sleep_size > 0) {
@@ -225,13 +226,10 @@ void SysTick_Handler(void)
         osWakeUpTask(to_wakeup->tid);
       }
 
-      if (to_wakeup != NULL)
-      {
-        // We woke up at least one sleeping task
-        if (find_earlier()) {
-          set_pendsv();
-        }
-      } // END to_wakeup != NULL
+      //if (to_wakeup != NULL)
+      //{
+      //  switch_to_earliest_task();
+      //} // END to_wakeup != NULL
     } // END sleep_size > 0
   } // END gKernelState == KERNEL_RUNNING
   /* USER CODE END SysTick_IRQn 1 */

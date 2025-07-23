@@ -49,13 +49,13 @@ int main(void)
   TCB st_mytask;
   st_mytask.stack_size = STACK_SIZE;
   st_mytask.ptask = &TaskA;
-  osCreateDeadlineTask(4, &st_mytask);
+  osCreateDeadlineTask(4000, &st_mytask);
 
   st_mytask.ptask = &TaskB;
-  osCreateDeadlineTask(4, &st_mytask);
+  osCreateDeadlineTask(4000, &st_mytask);
 
   st_mytask.ptask = &TaskC;
-  osCreateDeadlineTask(12, &st_mytask);
+  osCreateDeadlineTask(12000, &st_mytask);
 
   osKernelStart();
   while (1);

@@ -114,6 +114,7 @@ int osCreateTask(TCB *task)
   return rt_status;
 }
 
+
 /**
  * Create a new OS task using a reference TCB named ref_t.
  */
@@ -187,9 +188,7 @@ int __osCreateTask(uint32_t tcb_addr)
 
   // preempt if new task's deadline is sooner
   if (g_current_task != NULL) {
-    if (find_earlier()) {
-      set_pendsv();
-    }
+    switch_to_earliest_task();
   }
 
   return RTX_OK;
@@ -244,6 +243,7 @@ static void start_user_task(task_t tid)
   );
 }
 
+
 int osKernelStart(void)
 {
   unsigned int rt_status = 0;
@@ -253,6 +253,7 @@ int osKernelStart(void)
       : "=r"(rt_status));
   return rt_status;
 }
+
 
 int __osKernelStart(void)
 {
@@ -268,29 +269,13 @@ int __osKernelStart(void)
 
   // RESET SysTick timer per lab manual.
   if (SysTick_Config(SystemCoreClock / 1000) != RTX_OK) {
-    return RTX_ERR; // Could also STOP_CPU.
+    STOP_CPU;
   }
 
   gKernelState = KERNEL_RUNNING;
   start_user_task(ready_queue_pop()->tid);
 
   return RTX_OK; // is pre-empted by actual triggered task.
-}
-
-
-bool find_earlier(void)
-{
-  // Peek in priority queue
-  if (ready[1]->deadline_abs < g_current_task->deadline_abs)
-  {
-    g_current_task->state = READY;
-    ready_queue_insert(g_current_task);
-
-    g_next_task = ready_queue_pop();
-    assert(g_current_task->tid != g_next_task->tid);
-    return 1;
-  }
-  return 0;
 }
 
 
@@ -308,6 +293,33 @@ void set_pendsv(void)
   );
 }
 
+
+// Should be only run in kernel mode.
+// Calls set_pendsv only when needed.
+void switch_to_earliest_task(void)
+{
+  ENTER_CRITICAL_SYSTICK();
+
+  if (g_current_task == NULL) {
+    STOP_CPU; // this function shouldn't be used; use start_user_task.
+  }
+
+  // index 1, not zero, is the top of the heap.
+  if (ready[1]->deadline_abs < g_current_task->deadline_abs) {
+    // Found something that can run earlier.
+    g_current_task->state = READY;
+    g_current_task->deadline_abs = g_system_time + g_current_task->deadline_initial;
+    ready_queue_insert(g_current_task);
+
+    g_next_task = ready_queue_pop();
+    assert(g_current_task->tid != g_next_task->tid);
+    set_pendsv();
+  }
+
+  EXIT_CRITICAL_SYSTICK();
+}
+
+
 void osYield(void)
 {
 #ifdef KDEBUG
@@ -317,18 +329,10 @@ void osYield(void)
   __asm volatile("SVC #3\n");
 }
 
+
 void __osYield(void)
 {
-  ENTER_CRITICAL_PENDSV();
-  g_current_task->state = READY;
-  g_current_task->deadline_abs = g_system_time + g_current_task->deadline_initial;
-
-  if (find_earlier())
-  {
-    set_pendsv();
-  }
-
-  EXIT_CRITICAL_PENDSV();
+  switch_to_earliest_task();
 }
 
 /* This function enables a task to find out its own TID. It is intended to be used by the user
@@ -425,14 +429,8 @@ void __osTaskExit(void)
   tasks[tid].psp = 0;
   tasks[tid].state = DORMANT;
 
-  if (find_earlier())
-  {
-    set_pendsv();
-  }
-  else
-  {
-    printf("No Ready tasks. Stopping.\r\n");
-  }
+  switch_to_earliest_task();
+
   EXIT_CRITICAL_PENDSV();
 }
 
@@ -501,6 +499,7 @@ void __osPeriodYield()
   g_next_task = ready_queue_pop();
   if (g_next_task == NULL)
   {
+    tasks[TID_NULL].deadline_abs = g_system_time + tasks[TID_NULL].deadline_initial;
     g_next_task = &tasks[TID_NULL];
   }
   set_pendsv(); // for context switch
@@ -509,7 +508,7 @@ void __osPeriodYield()
 
 
 /**
- * @brief Switch task state back to READY and reset its deadline, run the schedular
+ * @brief Switch task state back to READY and reset its deadline.
  */
 void osWakeUpTask(task_t pid)
 {
@@ -518,11 +517,7 @@ void osWakeUpTask(task_t pid)
   tasks[pid].state = READY;
   tasks[pid].deadline_wakeup = 0;
   tasks[pid].deadline_abs = g_system_time + tasks[pid].deadline_initial;
-  ready_queue_insert(&tasks[pid]); // add to ready queue
-
-  // if (find_earlier()) {
-  //   set_pendsv();
-  // }
+  ready_queue_insert(&tasks[pid]);
 
   EXIT_CRITICAL_PENDSV();
 }
