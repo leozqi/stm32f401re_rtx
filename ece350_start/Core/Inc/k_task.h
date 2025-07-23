@@ -23,16 +23,19 @@ int osTaskExit(void);
 void osSleep(int timeInMs);
 void osPeriodYield();
 int osCreateDeadlineTask(int deadline, TCB* task);
+int osSetDeadline(int deadline, task_t TID);
 
 bool find_earlier(void);
 void set_pendsv(void);
 
+
 extern void __osKernelInit(void);
-extern int __osCreateTask(TCB *ref_t);
+extern int __osCreateTask(uint32_t tcb_addr);
 extern int __osKernelStart(void);
 extern void __osYield(void);
 extern void __osTaskExit(void);
 extern task_t __osGetTID(void);
 extern void __osSleep(int timeInMs);
+extern void __osPeriodYield(void);
 
 #endif /* INC_K_TASK_H_ */

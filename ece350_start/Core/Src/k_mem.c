@@ -12,6 +12,10 @@ MEMCB *free_list_h = NULL;
 
 int k_mem_init(void)
 {
+  if (gKernelState != KERNEL_INITIALIZED) {
+    return RTX_ERR; // From lab manual
+  }
+
   g_heap_start = (uint32_t)(&_img_end); // some groups add an offset just in case ;)
   g_heap_end = (uint32_t)(&_estack) - (uint32_t)(&_Min_Stack_Size);
 

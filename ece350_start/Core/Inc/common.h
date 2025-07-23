@@ -56,7 +56,7 @@
 #define EXIT_CRITICAL_PENDSV() NVIC_EnableIRQ(PendSV_IRQn)
 
 #define ENTER_CRITICAL_SYSTICK() NVIC_DisableIRQ(SysTick_IRQn)
-#define EXIT_CRITICAL_SYSTICK() NVIC_DisableIRQ(SysTick_IRQn)
+#define EXIT_CRITICAL_SYSTICK() NVIC_EnableIRQ(SysTick_IRQn)
 
 #define TRUE 1
 #define FALSE 0
@@ -123,6 +123,7 @@ typedef struct memory_control_block {
 extern TCB *g_current_task;
 extern TCB *g_next_task;
 extern uint32_t g_system_time;
+extern kernel_state_t gKernelState;
 
 #endif /* INC_COMMON_H_ */
 

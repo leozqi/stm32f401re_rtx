@@ -3,6 +3,14 @@
  *
  *  Created on: Jul 20, 2025
  *      Author: lzqi@uwaterloo.ca
+ *
+ *  Heap to implement priority queues for tasks based on:
+ *    1. Absolute deadline: ready_queue
+ *    2. Wake-up deadline: sleeping
+ *
+ *  Implementation is the same algorithm presented in
+ *  _Algorithms_ (Sedgewick, 4th Edition) originally in the
+ *  Java programming language.
  */
 
 #ifndef INC_HEAP_H_

@@ -3,16 +3,18 @@
 #include "k_mem.h"
 #include "heap.h"
 
-static kernel_state_t gKernelState = KERNEL_UNINITIALIZED;
+kernel_state_t gKernelState = KERNEL_UNINITIALIZED;
 static TCB tasks[MAX_TASKS];
 
 TCB *g_current_task = NULL; // used to context switch in stm32f4xx_it.c
 TCB *g_next_task = NULL;
 
+
 void osKernelInit(void)
 {
   __asm volatile("SVC #0");
 }
+
 
 void null_task(void)
 {
@@ -52,12 +54,24 @@ void __osKernelInit(void)
   uint32_t kernel_stack = ((uint32_t)msp_init_val) - KERNEL_STACK_SIZE;
   g_current_task = NULL;
 
-  // Create the null task (not using heap)
+  // Create the null task
+  // Must use static stack because memory init happens after kernel init
+  // (Alternative would be moving this section to osKernelStart)
   tasks[0].tid = 0;
   tasks[0].state = READY;
   tasks[0].stack_size = STACK_SIZE;
-  tasks[0].stack_high = ((uint32_t)kernel_stack) - STACK_SIZE;
-  tasks[0].ptask = (void (*)(void *))&null_task;
+  tasks[0].stack_high = ((uint32_t) kernel_stack) - STACK_SIZE;
+  tasks[0].ptask = (void (*)(void *))(&null_task);
+  tasks[0].deadline_initial = 5000;
+
+  // Construct new frame (TODO: DRY)
+  uint32_t *null_psp = (uint32_t*)tasks[0].stack_high;
+  *(--null_psp) = 1 << 24; // xPSR to thumb mode
+  *(--null_psp) = (uint32_t)tasks[0].ptask;
+  for (uint8_t i = 0; i < 14; ++i) {
+    *(--null_psp) = 0xA; // dummy values.
+  }
+  tasks[0].psp = (uint32_t)null_psp;
 
   // Initialize task array
   for (int i = 1; i < MAX_TASKS; i++)
@@ -103,8 +117,10 @@ int osCreateTask(TCB *task)
 /**
  * Create a new OS task using a reference TCB named ref_t.
  */
-int __osCreateTask(TCB *ref_t)
+int __osCreateTask(uint32_t tcb_addr)
 {
+  TCB *ref_t = (TCB *)tcb_addr;
+
   if ((uint32_t)(ref_t->ptask) < FLASH_START_ADDR || (uint32_t)(ref_t->ptask) > FLASH_END_ADDR)
   {
     return RTX_ERR;
@@ -154,7 +170,7 @@ int __osCreateTask(TCB *ref_t)
   tasks[tid].stack_size = ref_t->stack_size;
   tasks[tid].deadline_initial = ref_t->deadline_initial;
   tasks[tid].deadline_wakeup = 0;
-  tasks[tid].deadline_abs = g_system_time + ref_t->deadline_initial; // Because not started yet.
+  tasks[tid].deadline_abs = g_system_time + ref_t->deadline_initial;
   tasks[tid].state = READY;
 
   // Construct new frame
@@ -171,6 +187,39 @@ int __osCreateTask(TCB *ref_t)
 
   return RTX_OK;
 }
+
+
+// Use the same system call as osCreateTask with different parameters.
+int osCreateDeadlineTask(int deadline, TCB* task)
+{
+  if (gKernelState == KERNEL_UNINITIALIZED) {
+    return RTX_ERR;
+  } else if (task == NULL) {
+    return RTX_ERR;
+  } else if (task->ptask == NULL || task->stack_size < STACK_SIZE) {
+    return RTX_ERR;
+  }
+
+  task->deadline_initial = deadline;
+
+  int rt_status = 0;
+  __asm volatile(
+    "MOV r0, %1\n"
+    "SVC #1\n"
+    "MOV %0, r0\n"
+    : "=r"(rt_status)
+    : "r"(task)
+    : "r0"
+  );
+
+  // preempt if new task's deadline is sooner
+  if (find_earlier()) {
+    set_pendsv();
+  }
+
+  return rt_status;
+}
+
 
 // Helper function to load and start a user task with default registers.
 static void start_user_task(task_t tid)
@@ -209,9 +258,15 @@ int __osKernelStart(void)
   {
     return RTX_ERR;
   }
-  if (rq_size == 0)
-  {
-    return RTX_OK; // Done
+
+  if (rq_size == 0) {
+    // No scheduled tasks. Nothing to do.
+    return RTX_OK;
+  }
+
+  // RESET SysTick timer per lab manual.
+  if (SysTick_Config(SystemCoreClock / 1000) != RTX_OK) {
+    return RTX_ERR; // Could also STOP_CPU.
   }
 
   gKernelState = KERNEL_RUNNING;
@@ -219,6 +274,7 @@ int __osKernelStart(void)
 
   return RTX_OK; // is pre-empted by actual triggered task.
 }
+
 
 bool find_earlier(void)
 {
@@ -234,6 +290,7 @@ bool find_earlier(void)
   }
   return 0;
 }
+
 
 void set_pendsv(void)
 {
@@ -314,31 +371,23 @@ task_t __osGetTID(void)
  */
 int osTaskInfo(task_t TID, TCB *task_copy)
 {
-  int ret = RTX_ERR;
-
-  if (TID >= MAX_TASKS || task_copy == NULL)
-  {
-    return ret;
+  if (TID >= MAX_TASKS || task_copy == NULL) {
+    return RTX_ERR;
+  } else if (tasks[TID].state == DORMANT) {
+    return RTX_ERR;
   }
 
-  if (tasks[TID].state == DORMANT)
-  {
-    return ret;
-  }
-
-  // Copy over fields (so TCB in tasks cannot be modified later)
+  task_copy->ptask = tasks[TID].ptask;
+  task_copy->stack_high = tasks[TID].stack_high;
+  task_copy->tid = tasks[TID].tid;
+  task_copy->state = tasks[TID].state;
+  task_copy->stack_size = tasks[TID].stack_size;
+  task_copy->psp = tasks[TID].psp;
   task_copy->deadline_initial = tasks[TID].deadline_initial;
   task_copy->deadline_abs = tasks[TID].deadline_abs;
   task_copy->deadline_wakeup = tasks[TID].deadline_wakeup;
-  task_copy->psp = tasks[TID].psp;
-  task_copy->ptask = tasks[TID].ptask;
-  task_copy->stack_high = tasks[TID].stack_high;
-  task_copy->stack_size = tasks[TID].stack_size;
-  task_copy->state = tasks[TID].state;
-  task_copy->tid = tasks[TID].tid;
 
-  ret = RTX_OK;
-  return ret;
+  return RTX_OK;
 }
 
 /* This funcƟon, when called by a running task, immediately causes the task to exit and the
@@ -356,8 +405,9 @@ int osTaskExit(void)
     return RTX_ERR;
   }
   __asm volatile("SVC #4\n"); // trigger kernel Sys call tp exit task
-  return RTX_ERR;             // won't reach if sucessful, but return error code if it does return
+  return RTX_ERR;             // won't reach if successful, but return error code if it does return
 }
+
 
 void __osTaskExit(void)
 {
@@ -398,6 +448,7 @@ void osSleep(int timeInMs)
       : "r0");
 }
 
+
 /**
  * @brief Switch task state to SLEEPING and set its sleep time, run the scheduler
  * @param timeInMs The number of milliseconds to sleep (halt execution)
@@ -408,6 +459,7 @@ void __osSleep(int timeInMs)
 
   g_current_task->state = SLEEPING;
   g_current_task->deadline_wakeup = g_system_time + timeInMs;
+  sleeping_insert(g_current_task);
 
   g_next_task = ready_queue_pop();
   if (g_next_task == NULL)
@@ -418,14 +470,16 @@ void __osSleep(int timeInMs)
 
   EXIT_CRITICAL_PENDSV();
 }
+
+
 void osPeriodYield()
 {
   __asm volatile("SVC #10\n");
 }
 
+
 void __osPeriodYield()
 {
-
   ENTER_CRITICAL_PENDSV();
 
   // set task to sleeping until next period
@@ -451,6 +505,7 @@ void __osPeriodYield()
   EXIT_CRITICAL_PENDSV();
 }
 
+
 /**
  * @brief Switch task state back to READY and reset its deadline, run the schedular
  */
@@ -470,111 +525,3 @@ void osWakeUpTask(task_t pid)
   EXIT_CRITICAL_PENDSV();
 }
 
-int osCreateDeadlineTask(int deadline, TCB *task)
-{
-  if (gKernelState != KERNEL_INITIALIZED || task == NULL)
-  {
-    return RTX_ERR;
-  }
-  if (task->ptask == NULL || deadline <= 0 || task->stack_size < STACK_SIZE)
-  {
-    return RTX_ERR;
-  }
-
-  uint32_t ptask = (uint32_t)(task->ptask);
-  // uint32_t stack_size = task->stack_size;
-
-  if (ptask < FLASH_START_ADDR || ptask > FLASH_END_ADDR)
-  { // checks if valid task function address
-    return RTX_ERR;
-  }
-
-  ENTER_CRITICAL_PENDSV();
-
-  // find free task slot
-  task_t tid = 0;
-  uint8_t need_alloc = 1;
-
-  for (uint32_t i = MAX_TASKS - 1; i != 0; --i)
-  {
-    if (tasks[i].state == DORMANT)
-    {
-      tid = i;
-      if (tasks[i].stack_size >= task->stack_size)
-      {
-        need_alloc = 0;
-        break;
-      }
-    }
-  }
-
-  if (tid == 0)
-  { // no free task slot
-    EXIT_CRITICAL_PENDSV();
-    return RTX_ERR;
-  }
-
-  // stack allocation
-  if (need_alloc)
-  {
-    uint32_t stack_low;
-
-    // destroy old stack if stack_high isn't default
-    if (tasks[tid].stack_high != 0x00)
-    {
-      stack_low = tasks[tid].stack_high - tasks[tid].stack_size;
-      if (k_mem_dealloc((void *)stack_low) != RTX_OK)
-      {
-        EXIT_CRITICAL_PENDSV();
-        return RTX_ERR;
-      }
-    }
-    // Allocate new stack space
-    stack_low = (uint32_t)__k_mem_alloc(task->stack_size);
-    if (stack_low == 0)
-    {
-      EXIT_CRITICAL_PENDSV();
-      return RTX_ERR;
-    }
-    tasks[tid].stack_high = stack_low + task->stack_size;
-  }
-
-  // Setup stack (top-down) with dummy frame
-
-  uint32_t *sp = (uint32_t *)tasks[tid].stack_high;
-  *(--sp) = 1 << 24; // xPSR
-  *(--sp) = ptask;   // pc
-  for (int i = 0; i < 14; i++)
-  {
-    *(--sp) = 0xA; // dummy values
-  }
-
-  // intitalize TCB
-
-  tasks[tid].ptask = task->ptask;
-  tasks[tid].psp = (uint32_t)sp;
-  tasks[tid].stack_size = task->stack_size;
-  tasks[tid].state = READY;
-  tasks[tid].tid = tid;
-
-  tasks[tid].deadline_initial = deadline;
-  tasks[tid].deadline_wakeup = 0;
-  tasks[tid].deadline_abs = g_system_time + deadline;
-
-  // add task to ready queue
-  ready_queue_insert(&tasks[tid]);
-
-  task->tid = tid; // set tid in reference task
-
-  // prempt if new task's deadline is sooner
-  if (g_current_task != NULL && g_current_task->state == RUNNING && tasks[tid].deadline_abs < g_current_task->deadline_abs)
-  {
-    g_current_task->state = READY;
-    ready_queue_insert(g_current_task);
-    g_next_task = &tasks[tid];
-
-    set_pendsv(); // context switch
-  }
-  EXIT_CRITICAL_PENDSV();
-  return RTX_OK;
-}

@@ -215,33 +215,25 @@ void SysTick_Handler(void)
   /* USER CODE END SysTick_IRQn 0 */
   HAL_IncTick();
   /* USER CODE BEGIN SysTick_IRQn 1 */
-  g_system_time++; // Increment global timer
+  if (gKernelState == KERNEL_RUNNING) {
+    g_system_time++; // Increment global timer
 
-  TCB *to_wakeup = NULL;
-  if (sleep_size > 0)
-  {
-    while (sleeping[1]->deadline_wakeup >= g_system_time)
-    {
-      to_wakeup = sleeping_pop();
-
-      osWakeUpTask(to_wakeup->tid);
-
-      // done in osWakeUpTask function
-      // to_wakeup->state = READY;
-      // to_wakeup->deadline_wakeup = 0;
-      // to_wakeup->deadline_abs = g_system_time + to_wakeup->deadline_initial;
-      // ready_queue_insert(sleeping_pop());
-    }
-
-    if (to_wakeup != NULL)
-    {
-      // We woke up at least one sleeping task
-      if (find_earlier())
-      {
-        set_pendsv();
+    TCB *to_wakeup = NULL;
+    if (sleep_size > 0) {
+      while (sleeping[1]->deadline_wakeup >= g_system_time) {
+        to_wakeup = sleeping_pop();
+        osWakeUpTask(to_wakeup->tid);
       }
-    }
-  }
+
+      if (to_wakeup != NULL)
+      {
+        // We woke up at least one sleeping task
+        if (find_earlier()) {
+          set_pendsv();
+        }
+      } // END to_wakeup != NULL
+    } // END sleep_size > 0
+  } // END gKernelState == KERNEL_RUNNING
   /* USER CODE END SysTick_IRQn 1 */
 }
 
