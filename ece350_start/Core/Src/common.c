@@ -21,7 +21,6 @@ extern void *__k_mem_alloc(size_t size);
 extern int __k_mem_dealloc(void *ptr);
 extern int __k_mem_count_extfrag(size_t size);
 
-
 void SVC_Handler_Main(unsigned int *svc_args)
 {
   // Get SVC number from instruction

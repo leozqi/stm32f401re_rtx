@@ -9,12 +9,10 @@ static TCB tasks[MAX_TASKS];
 TCB *g_current_task = NULL; // used to context switch in stm32f4xx_it.c
 TCB *g_next_task = NULL;
 
-
 void osKernelInit(void)
 {
   __asm volatile("SVC #0");
 }
-
 
 void null_task(void)
 {
@@ -60,14 +58,15 @@ void __osKernelInit(void)
   tasks[0].tid = 0;
   tasks[0].state = READY;
   tasks[0].stack_size = STACK_SIZE;
-  tasks[0].stack_high = ((uint32_t) kernel_stack) - STACK_SIZE;
+  tasks[0].stack_high = ((uint32_t)kernel_stack) - STACK_SIZE;
   tasks[0].ptask = (void (*)(void *))(&null_task);
 
   // Construct new frame (TODO: DRY)
-  uint32_t *null_psp = (uint32_t*)tasks[0].stack_high;
+  uint32_t *null_psp = (uint32_t *)tasks[0].stack_high;
   *(--null_psp) = 1 << 24; // xPSR to thumb mode
   *(--null_psp) = (uint32_t)tasks[0].ptask;
-  for (uint8_t i = 0; i < 14; ++i) {
+  for (uint8_t i = 0; i < 14; ++i)
+  {
     *(--null_psp) = 0xA; // dummy values.
   }
   tasks[0].psp = (uint32_t)null_psp;
@@ -112,7 +111,6 @@ int osCreateTask(TCB *task)
       : "r0");
   return rt_status;
 }
-
 
 /**
  * Create a new OS task using a reference TCB named ref_t.
@@ -186,22 +184,27 @@ int __osCreateTask(uint32_t tcb_addr)
   ready_queue_insert(&tasks[tid]);
 
   // preempt if new task's deadline is sooner
-  if (g_current_task != NULL) {
+  if (g_current_task != NULL)
+  {
     switch_to_earliest_task();
   }
 
   return RTX_OK;
 }
 
-
 // Use the same system call as osCreateTask with different parameters.
-int osCreateDeadlineTask(int deadline, TCB* task)
+int osCreateDeadlineTask(int deadline, TCB *task)
 {
-  if (gKernelState == KERNEL_UNINITIALIZED) {
+  if (gKernelState == KERNEL_UNINITIALIZED)
+  {
     return RTX_ERR;
-  } else if (task == NULL) {
+  }
+  else if (task == NULL)
+  {
     return RTX_ERR;
-  } else if (task->ptask == NULL || task->stack_size < STACK_SIZE) {
+  }
+  else if (task->ptask == NULL || task->stack_size < STACK_SIZE)
+  {
     return RTX_ERR;
   }
 
@@ -209,17 +212,15 @@ int osCreateDeadlineTask(int deadline, TCB* task)
 
   int rt_status = 0;
   __asm volatile(
-    "MOV r0, %1\n"
-    "SVC #1\n"
-    "MOV %0, r0\n"
-    : "=r"(rt_status)
-    : "r"(task)
-    : "r0"
-  );
+      "MOV r0, %1\n"
+      "SVC #1\n"
+      "MOV %0, r0\n"
+      : "=r"(rt_status)
+      : "r"(task)
+      : "r0");
 
   return rt_status;
 }
-
 
 // Helper function to load and start a user task with default registers.
 static void start_user_task(task_t tid)
@@ -241,7 +242,6 @@ static void start_user_task(task_t tid)
   );
 }
 
-
 int osKernelStart(void)
 {
   unsigned int rt_status = 0;
@@ -252,7 +252,6 @@ int osKernelStart(void)
   return rt_status;
 }
 
-
 int __osKernelStart(void)
 {
   if (gKernelState != KERNEL_INITIALIZED)
@@ -260,13 +259,15 @@ int __osKernelStart(void)
     return RTX_ERR;
   }
 
-  if (rq_size == 0) {
+  if (rq_size == 0)
+  {
     // No scheduled tasks. Nothing to do.
     return RTX_OK;
   }
 
   // RESET SysTick timer per lab manual.
-  if (SysTick_Config(SystemCoreClock / 1000) != RTX_OK) {
+  if (SysTick_Config(SystemCoreClock / 1000) != RTX_OK)
+  {
     STOP_CPU;
   }
 
@@ -275,7 +276,6 @@ int __osKernelStart(void)
 
   return RTX_OK; // is pre-empted by actual triggered task.
 }
-
 
 void set_pendsv(void)
 {
@@ -291,26 +291,28 @@ void set_pendsv(void)
   );
 }
 
-
 // Should be only run in kernel mode.
 // Calls set_pendsv only when needed.
 void switch_to_earliest_task(void)
 {
   ENTER_CRITICAL_SYSTICK();
 
-  if (g_current_task == NULL) {
+  if (g_current_task == NULL)
+  {
     STOP_CPU; // this function shouldn't be used; use start_user_task.
   }
 
   // index 1, not zero, is the top of the heap.
-  if (rq_size > 0) {
-    if (ready[1]->deadline_abs < g_current_task->deadline_abs
-        || g_current_task->tid == TID_NULL) {
+  if (rq_size > 0)
+  { // if found earlier task, or current task is NULL, or the task has exhausted its deadline
+    if (ready[1]->deadline_abs < g_current_task->deadline_abs || g_current_task->tid == TID_NULL || g_current_task->deadline_abs <= g_system_time)
+    {
       // Found something that can run earlier.
       g_current_task->state = READY;
       g_current_task->deadline_abs = g_system_time + g_current_task->deadline_initial;
 
-      if (g_current_task->tid != TID_NULL) {
+      if (g_current_task->tid != TID_NULL)
+      {
         ready_queue_insert(g_current_task);
       }
 
@@ -318,12 +320,11 @@ void switch_to_earliest_task(void)
       g_next_task->state = RUNNING;
       assert(g_current_task->tid != g_next_task->tid);
       set_pendsv();
-      }
+    }
   }
 
   EXIT_CRITICAL_SYSTICK();
 }
-
 
 void osYield(void)
 {
@@ -333,7 +334,6 @@ void osYield(void)
 #endif
   __asm volatile("SVC #3\n");
 }
-
 
 void __osYield(void)
 {
@@ -382,9 +382,12 @@ task_t __osGetTID(void)
  */
 int osTaskInfo(task_t TID, TCB *task_copy)
 {
-  if (TID >= MAX_TASKS || task_copy == NULL) {
+  if (TID >= MAX_TASKS || task_copy == NULL)
+  {
     return RTX_ERR;
-  } else if (tasks[TID].state == DORMANT) {
+  }
+  else if (tasks[TID].state == DORMANT)
+  {
     return RTX_ERR;
   }
 
@@ -419,7 +422,6 @@ int osTaskExit(void)
   return RTX_ERR;             // won't reach if successful, but return error code if it does return
 }
 
-
 void __osTaskExit(void)
 {
   ENTER_CRITICAL_PENDSV();
@@ -453,7 +455,6 @@ void osSleep(int timeInMs)
       : "r0");
 }
 
-
 /**
  * @brief Switch task state to SLEEPING and set its sleep time, run the scheduler
  * @param timeInMs The number of milliseconds to sleep (halt execution)
@@ -476,12 +477,10 @@ void __osSleep(int timeInMs)
   EXIT_CRITICAL_PENDSV();
 }
 
-
 void osPeriodYield()
 {
   __asm volatile("SVC #10\n");
 }
-
 
 void __osPeriodYield()
 {
@@ -494,14 +493,14 @@ void __osPeriodYield()
 
   // get next task to run
   g_next_task = ready_queue_pop();
-  if (g_next_task == NULL) {
+  if (g_next_task == NULL)
+  {
     g_next_task = &tasks[TID_NULL];
   }
   set_pendsv(); // for context switch
 
   EXIT_CRITICAL_PENDSV();
 }
-
 
 /**
  * @brief Switch task state back to READY and reset its deadline.
@@ -518,15 +517,19 @@ void osWakeUpTask(task_t pid)
   EXIT_CRITICAL_PENDSV();
 }
 
-
 int osSetDeadline(int deadline, task_t TID)
 {
   // TODO: DRY
-  if (TID >= MAX_TASKS) {
+  if (TID >= MAX_TASKS)
+  {
     return RTX_ERR;
-  } else if (tasks[TID].state == DORMANT) {
+  }
+  else if (tasks[TID].state == DORMANT)
+  {
     return RTX_ERR;
-  } else if (deadline < 0) {
+  }
+  else if (deadline < 0)
+  {
     return RTX_ERR;
   }
 
@@ -534,15 +537,13 @@ int osSetDeadline(int deadline, task_t TID)
   __asm volatile(
       "MOV r0, %1\n"
       "MOV r1, %2\n"
-      "SVC #1\n"
+      "SVC #11\n"
       "MOV %0, r0\n"
       : "=r"(rt_status)
       : "r"(deadline), "r"(TID)
-      : "r0", "r1"
-  );
+      : "r0", "r1");
   return rt_status;
 }
-
 
 int __osSetDeadline(int deadline, task_t TID)
 {
@@ -555,5 +556,3 @@ int __osSetDeadline(int deadline, task_t TID)
 
   return RTX_OK;
 }
-
-
