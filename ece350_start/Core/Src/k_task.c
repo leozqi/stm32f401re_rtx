@@ -109,6 +109,7 @@ int osCreateTask(TCB *task)
       : "=r"(rt_status)
       : "r"(task)
       : "r0");
+
   return rt_status;
 }
 
@@ -170,6 +171,9 @@ int __osCreateTask(uint32_t tcb_addr)
   tasks[tid].deadline_wakeup = 0;
   tasks[tid].deadline_abs = g_system_time + ref_t->deadline_initial;
   tasks[tid].state = READY;
+  tasks[tid].tid = tid;
+
+  ref_t->tid = tid;
 
   // Construct new frame
   uint32_t *new_psp = (uint32_t *)tasks[tid].stack_high;
@@ -436,6 +440,13 @@ void __osTaskExit(void)
   tasks[tid].ptask = NULL;
   tasks[tid].psp = 0;
   tasks[tid].state = DORMANT;
+
+  uint32_t stack_low = tasks[tid].stack_high - tasks[tid].stack_size;
+
+  if (k_mem_dealloc((void *)stack_low) != RTX_OK)
+  {
+    STOP_CPU; // No point doing more in testing
+  }
 
   switch_to_earliest_task();
 
