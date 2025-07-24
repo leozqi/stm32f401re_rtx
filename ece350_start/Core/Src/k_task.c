@@ -446,12 +446,14 @@ void __osTaskExit(void)
 
   uint32_t stack_low = tasks[tid].stack_high - tasks[tid].stack_size;
 
-  if (__k_mem_dealloc((void *)stack_low) != RTX_OK)
-  {
-    return RTX_ERR;
-  }
+  __k_mem_dealloc((void *)stack_low);
 
-  switch_to_earliest_task();
+  g_next_task = ready_queue_pop();
+  if (g_next_task == NULL)
+  {
+    g_next_task = &tasks[TID_NULL];
+  }
+  set_pendsv();
 
   EXIT_CRITICAL_PENDSV();
 }
