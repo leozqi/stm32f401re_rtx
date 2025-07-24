@@ -217,7 +217,10 @@ void SysTick_Handler(void)
   /* USER CODE BEGIN SysTick_IRQn 1 */
   if (gKernelState == KERNEL_RUNNING) {
     g_system_time++; // Increment global timer
-    switch_to_earliest_task();
+
+    if (g_current_task->tid == 0) {
+      switch_to_earliest_task();
+    }
 
     TCB *to_wakeup = NULL;
     if (sleep_size > 0) {
