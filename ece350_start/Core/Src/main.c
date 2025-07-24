@@ -4,7 +4,7 @@
 #include "k_task.h"
 #include "k_mem.h"
 
-#define PUBLIC_TEST_CASE_3
+#define PUBLIC_TEST_CASE_2
 
 #ifdef PUBLIC_TEST_CASE_3
 

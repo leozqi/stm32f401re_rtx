@@ -157,7 +157,7 @@ int __osCreateTask(uint32_t tcb_addr)
       }
     }
     // Either way, allocate new space fitting stack size.
-    stack_low = (uint32_t)__k_mem_alloc(ref_t->stack_size);
+    stack_low = (uint32_t)__k_mem_alloc(ref_t->stack_size, tid);
     if (stack_low == 0)
     {
       return RTX_ERR;
