@@ -152,7 +152,7 @@ int __osCreateTask(uint32_t tcb_addr)
     {
       stack_low = tasks[tid].stack_high - tasks[tid].stack_size;
 
-      if (k_mem_dealloc((void *)stack_low) != RTX_OK)
+      if (__k_mem_dealloc((void *)stack_low) != RTX_OK)
       {
         STOP_CPU; // No point doing more in testing
       }

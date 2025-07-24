@@ -31,5 +31,6 @@ int k_mem_dealloc(void *ptr);
 int k_mem_count_extfrag(size_t size);
 
 void *__k_mem_alloc(size_t size);
+int __k_mem_dealloc(void *ptr);
 
 #endif /* INC_K_MEM_H_ */
