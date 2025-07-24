@@ -171,6 +171,7 @@ int __osCreateTask(uint32_t tcb_addr)
   tasks[tid].deadline_wakeup = 0;
   tasks[tid].deadline_abs = g_system_time + ref_t->deadline_initial;
   tasks[tid].state = READY;
+  tasks[tid].tid = tid;
 
   ref_t->tid = tid;
 
