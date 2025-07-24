@@ -6,6 +6,55 @@
 
 #define PUBLIC_TEST_CASE_1
 
+#ifdef PUBLIC_TEST_CASE_3
+
+void Task1(void *) {
+  printf("first\r\n");
+  while(1);
+}
+
+
+void Task2(void *) {
+  printf("second\r\n");
+  while(1);
+}
+
+
+void Task3(void *) {
+  printf("third\r\n");
+  while(1);
+}
+
+
+int main(void)
+{
+  /* MCU Configuration: Don't change this or the whole chip won't work!*/
+  HAL_Init();
+  SystemClock_Config();
+  MX_GPIO_Init();
+  MX_USART2_UART_Init();
+
+  /* MCU Configuration is now complete. User code below. */
+  osKernelInit();
+  k_mem_init();
+
+  TCB st_mytask;
+    st_mytask.stack_size = STACK_SIZE;
+    st_mytask.ptask = &Task1;
+    osCreateDeadlineTask(10, &st_mytask);
+
+    st_mytask.ptask = &Task2;
+    osCreateDeadlineTask(20, &st_mytask);
+
+    st_mytask.ptask = &Task3;
+    osCreateDeadlineTask(30, &st_mytask);
+
+  osKernelStart();
+  while (1);
+}
+
+#endif
+
 #ifdef PUBLIC_TEST_CASE_2
 
 int i_test = 0;
