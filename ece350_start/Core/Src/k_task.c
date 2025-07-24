@@ -154,7 +154,7 @@ int __osCreateTask(uint32_t tcb_addr)
 
       if (__k_mem_dealloc((void *)stack_low) != RTX_OK)
       {
-        STOP_CPU; // No point doing more in testing
+        return RTX_ERR;
       }
     }
     // Either way, allocate new space fitting stack size.
@@ -443,10 +443,9 @@ void __osTaskExit(void)
 
   uint32_t stack_low = tasks[tid].stack_high - tasks[tid].stack_size;
 
-  if (k_mem_dealloc((void *)stack_low) != RTX_OK)
+  if (__k_mem_dealloc((void *)stack_low) != RTX_OK)
   {
-    printf("STOPPING CPU\r\n");
-    STOP_CPU; // No point doing more in testing
+    return RTX_ERR;
   }
 
   switch_to_earliest_task();
