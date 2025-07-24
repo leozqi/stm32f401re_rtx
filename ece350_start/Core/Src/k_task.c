@@ -84,7 +84,6 @@ void __osKernelInit(void)
   gKernelState = KERNEL_INITIALIZED;
 }
 
-
 int osCreateTask(TCB *task)
 {
   if (gKernelState == KERNEL_UNINITIALIZED)
@@ -307,12 +306,14 @@ void switch_to_earliest_task(void)
     STOP_CPU; // this function shouldn't be used; use start_user_task.
   }
 
-  if (g_system_time >= g_current_task->deadline_abs) {
+  if (g_system_time >= g_current_task->deadline_abs)
+  {
     g_current_task->deadline_abs = g_system_time + g_current_task->deadline_initial;
   }
 
   // index 1, not zero, is the top of the heap.
-  if (rq_size > 0) {
+  if (rq_size > 0)
+  {
     if (ready[1]->deadline_abs < g_current_task->deadline_abs || g_current_task->tid == TID_NULL)
     {
       // Found something that can run earlier.
@@ -435,6 +436,7 @@ void __osTaskExit(void)
   ENTER_CRITICAL_PENDSV();
 
   task_t tid = g_current_task->tid;
+  printf("Exiting task: %d \r\n", tid);
 
   // clean task TCB for reuse
   tasks[tid].ptask = NULL;

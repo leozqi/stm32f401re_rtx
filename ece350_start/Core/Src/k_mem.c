@@ -265,7 +265,7 @@ int __k_mem_dealloc(void *ptr)
   // Check that current task is owner
   if (g_current_task && target->tid != g_current_task->tid)
   {
-    printf("You are not the owner!!!\r\n");
+    printf("You are not the owner!!! MEM belongs to: %d, task is %d\r\n", target->tid, g_current_task->tid);
     return ret;
   }
 
