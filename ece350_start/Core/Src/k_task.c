@@ -172,6 +172,7 @@ int __osCreateTask(uint32_t tcb_addr)
   tasks[tid].deadline_abs = g_system_time + ref_t->deadline_initial;
   tasks[tid].state = READY;
   tasks[tid].tid = tid;
+  tasks[tid].tid = tid;
 
   ref_t->tid = tid;
 
@@ -533,18 +534,15 @@ void osWakeUpTask(task_t pid)
 
 int osSetDeadline(int deadline, task_t TID)
 {
-  // TODO: DRY
-  if (TID >= MAX_TASKS)
-  {
-    return RTX_ERR;
+  int ret = RTX_ERR;
+  
+  if (TID >= MAX_TASKS || deadline < 0) {
+    return ret;
   }
-  else if (tasks[TID].state == DORMANT)
-  {
-    return RTX_ERR;
-  }
-  else if (deadline < 0)
-  {
-    return RTX_ERR;
+
+  // A task cannot set its own deadline
+  if (tasks[TID].state != READY || tasks[TID].tid == g_current_task->tid) {
+    return ret;
   }
 
   int rt_status = 0;
@@ -562,11 +560,28 @@ int osSetDeadline(int deadline, task_t TID)
 int __osSetDeadline(int deadline, task_t TID)
 {
   ENTER_CRITICAL_PENDSV();
+
+  int i = find_task_index(&tasks[TID]);
+  if (i == RTX_ERR) { // not in queue?!
+    EXIT_CRITICAL_PENDSV();
+    return i;
+  }
+
+  uint32_t deadline_prev = tasks[TID].deadline_abs;
   tasks[TID].deadline_initial = deadline;
-  tasks[TID].deadline_abs = g_system_time + deadline; // Need clarification from Maran as idk what the manual means
-  EXIT_CRITICAL_PENDSV();
+  tasks[TID].deadline_abs = g_system_time + deadline;
+
+  if (tasks[TID].deadline_abs < deadline_prev) { // more urgent
+    ready_queue_swim(i);
+  } else if (tasks[TID].deadline_abs > deadline_prev) { // less urgent
+    ready_queue_sink(i);
+  } else {
+    EXIT_CRITICAL_PENDSV();
+    return RTX_OK;
+  }
 
   switch_to_earliest_task(); // the function turns off systick
-
+  
+  EXIT_CRITICAL_PENDSV();
   return RTX_OK;
 }

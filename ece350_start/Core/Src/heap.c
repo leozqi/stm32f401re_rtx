@@ -7,15 +7,33 @@ static inline void swap(TCB **heap, uint32_t a, uint32_t b)
   heap[b] = swp;
 }
 
+static inline void heap_swim(TCB** heap, U32 index, bool (*comp)(TCB*, TCB*)) {
+  for (U32 k = index; k > 1 && comp(heap[k / 2], heap[k]); k /= 2) {
+    swap(heap, k / 2, k);
+  }
+}
+
+static inline void heap_sink(TCB** heap, U32 size, U32 index, bool (*comp)(TCB*, TCB*))
+{
+  for (U32 k = index; 2 * k <= size;) {
+    U32 j = 2 * k;
+    if (j < size && comp(heap[j], heap[j + 1])) {
+      j++;
+    }
+    if (!comp(heap[k], heap[j])) {
+      break;
+    }
+    swap(heap, k, j);
+    k = j;
+  }
+}
+
 static inline void heap_insert(TCB **heap, U32 *p_size, TCB *task, bool (*comp)(TCB *, TCB *))
 {
   heap[++(*p_size)] = task;
 
   // Swim
-  for (U32 k = (*p_size); k > 1 && comp(heap[k / 2], heap[k]); k = k / 2)
-  {
-    swap(heap, k / 2, k);
-  }
+  heap_swim(heap, *p_size, comp);
 }
 
 static inline TCB *heap_pop(TCB **heap, U32 *p_size, bool (*comp)(TCB *, TCB *))
@@ -30,20 +48,7 @@ static inline TCB *heap_pop(TCB **heap, U32 *p_size, bool (*comp)(TCB *, TCB *))
   heap[(*p_size) + 1] = NULL;
 
   // Sink
-  for (U32 k = 1; 2 * k <= (*p_size);)
-  {
-    U32 j = 2 * k;
-    if (j < *p_size && comp(heap[j], heap[j + 1]))
-    {
-      j++;
-    }
-    if (!comp(heap[k], heap[j]))
-    {
-      break;
-    }
-    swap(heap, k, j);
-    k = j;
-  }
+  heap_sink(heap, *p_size, 1, comp);
 
   return top;
 }
@@ -75,6 +80,16 @@ TCB *ready_queue_pop()
   return heap_pop(ready, &rq_size, &longer_deadline);
 }
 
+void ready_queue_swim(U32 index)
+{
+  heap_swim(ready, index, &longer_deadline);
+}
+
+void ready_queue_sink(U32 index)
+{
+  heap_sink(ready, rq_size, index, &longer_deadline);
+}
+
 /**
  * Sleep queue implementation using heap.
  * Almost awake is on top.
@@ -99,4 +114,14 @@ void sleeping_insert(TCB *task)
 TCB *sleeping_pop()
 {
   return heap_pop(sleeping, &sleep_size, &longer_sleep);
+}
+
+int find_task_index(TCB* task) {
+  for (U32 i = 1; i <= rq_size; i++) {
+    if (ready[i]->tid == task->tid) {
+      return i;
+    }
+  }
+
+  return RTX_ERR;
 }
