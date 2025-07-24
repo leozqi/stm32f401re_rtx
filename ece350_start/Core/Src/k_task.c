@@ -306,8 +306,6 @@ void switch_to_earliest_task(void)
     STOP_CPU; // this function shouldn't be used; use start_user_task.
   }
 
-  g_current_task->deadline_abs = g_system_time + g_current_task->deadline_initial;
-
   // index 1, not zero, is the top of the heap.
   if (rq_size > 0)
   { // if found earlier task, or current task is NULL, or the task has exhausted its deadline
@@ -342,6 +340,7 @@ void osYield(void)
 
 void __osYield(void)
 {
+  g_current_task->deadline_abs = g_system_time + g_current_task->deadline_initial;
   switch_to_earliest_task();
 }
 
