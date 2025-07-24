@@ -453,6 +453,7 @@ void __osTaskExit(void)
   EXIT_CRITICAL_PENDSV();
 }
 
+
 /**
  * @brief Calls the kernel function to pause task execution for a specified time frame
  * @param timeInMs The number of milliseconds to sleep (halt execution)
