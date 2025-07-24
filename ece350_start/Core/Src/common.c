@@ -74,6 +74,7 @@ void SVC_Handler_Main(unsigned int *svc_args)
     break;
   case (11):
     __osSetDeadline(svc_args[0], svc_args[1]);
+    break;
   default:
     printf("ERROR: Unknown SVC number '%u'\r\n", svc_number);
     STOP_CPU;
