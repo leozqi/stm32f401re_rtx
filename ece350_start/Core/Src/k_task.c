@@ -436,6 +436,13 @@ void __osTaskExit(void)
   tasks[tid].psp = 0;
   tasks[tid].state = DORMANT;
 
+  uint32_t stack_low = tasks[tid].stack_high - tasks[tid].stack_size;
+
+  if (k_mem_dealloc((void *)stack_low) != RTX_OK)
+  {
+    STOP_CPU; // No point doing more in testing
+  }
+
   switch_to_earliest_task();
 
   EXIT_CRITICAL_PENDSV();
