@@ -109,6 +109,7 @@ int osCreateTask(TCB *task)
       : "=r"(rt_status)
       : "r"(task)
       : "r0");
+
   return rt_status;
 }
 
@@ -170,6 +171,8 @@ int __osCreateTask(uint32_t tcb_addr)
   tasks[tid].deadline_wakeup = 0;
   tasks[tid].deadline_abs = g_system_time + ref_t->deadline_initial;
   tasks[tid].state = READY;
+
+  ref_t->tid = tid;
 
   // Construct new frame
   uint32_t *new_psp = (uint32_t *)tasks[tid].stack_high;
@@ -448,7 +451,6 @@ void __osTaskExit(void)
 
   EXIT_CRITICAL_PENDSV();
 }
-
 
 /**
  * @brief Calls the kernel function to pause task execution for a specified time frame
