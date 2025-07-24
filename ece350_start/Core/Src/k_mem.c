@@ -12,7 +12,8 @@ MEMCB *free_list_h = NULL;
 
 int k_mem_init(void)
 {
-  if (gKernelState != KERNEL_INITIALIZED) {
+  if (gKernelState != KERNEL_INITIALIZED)
+  {
     return RTX_ERR; // From lab manual
   }
 
@@ -234,12 +235,14 @@ int __k_mem_dealloc(void *ptr)
   // Both ptr and metadata must be in our heap range
   if ((uint32_t)ptr < HEAP_START_ADDR || (uint32_t)ptr > HEAP_END_ADDR)
   {
+    printf("Not in range \r\n");
     return ret;
   }
 
   uint32_t target_addr = (uint32_t)ptr - MEMCB_SIZE;
   if (target_addr < HEAP_START_ADDR || target_addr > HEAP_END_ADDR)
   {
+    printf("Not in range \r\n");
     return ret;
   }
 
@@ -248,18 +251,21 @@ int __k_mem_dealloc(void *ptr)
   // Check that the block is where we expect
   if (target->magic != MAGIC)
   {
+    printf("Invalid magic\r\n");
     return ret;
   }
 
   // Check that we don't do a double free
   if (target->allocated == FALSE)
   {
+    printf("Not allocated \r\n");
     return ret;
   }
 
   // Check that current task is owner
   if (g_current_task && target->tid != g_current_task->tid)
   {
+    printf("You are not the owner!!!\r\n");
     return ret;
   }
 

@@ -432,9 +432,6 @@ void __osTaskExit(void)
 
   task_t tid = g_current_task->tid;
 
-  // mark current task to DORMANT
-  //  current_task->state = DORMANT;
-
   // clean task TCB for reuse
   tasks[tid].ptask = NULL;
   tasks[tid].psp = 0;
@@ -444,6 +441,7 @@ void __osTaskExit(void)
 
   if (k_mem_dealloc((void *)stack_low) != RTX_OK)
   {
+    printf("STOPPING CPU\r\n");
     STOP_CPU; // No point doing more in testing
   }
 
@@ -451,7 +449,6 @@ void __osTaskExit(void)
 
   EXIT_CRITICAL_PENDSV();
 }
-
 
 /**
  * @brief Calls the kernel function to pause task execution for a specified time frame
