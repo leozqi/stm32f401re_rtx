@@ -40,7 +40,7 @@ int k_mem_init(void)
   return 0;
 }
 
-void *freelist_pop(size_t size, MEMCB *free_block, MEMCB *prev_block)
+void *freelist_pop(size_t size, MEMCB *free_block, MEMCB *prev_block, task_t tid)
 {
   if (free_block->memory_size < size + MEMCB_SIZE) // if remaining memory is not large enough to hold metadata (for another split), just give the entire block
   {
@@ -83,7 +83,7 @@ void *freelist_pop(size_t size, MEMCB *free_block, MEMCB *prev_block)
     free_block->memory_size = size;
     free_block->magic = MAGIC;
     free_block->next = NULL; // just in case...
-    free_block->tid = g_current_task->tid;
+    free_block->tid = tid;
 
     // Insert leftover into freelist in addr order
     MEMCB *prev_block = NULL;
@@ -115,7 +115,7 @@ void *freelist_pop(size_t size, MEMCB *free_block, MEMCB *prev_block)
  * @param size Size of memory to allocate
  * @return A pointer to the free block of memory (not including metadata) if found, NULL otherwise.
  */
-void *freelist_parse(size_t size)
+void *freelist_parse(size_t size, task_t tid)
 {
   // Find memory by starting at beginning of free_list and finding next free block
   MEMCB *current_block = free_list_h;
@@ -125,7 +125,7 @@ void *freelist_parse(size_t size)
   {
     if (size <= current_block->memory_size)
     {
-      current_block = freelist_pop(size, current_block, prev_block);
+      current_block = freelist_pop(size, current_block, prev_block, tid);
       return current_block;
     }
 
@@ -153,11 +153,12 @@ void *k_mem_alloc(size_t size)
   // Call SVC #6
   __asm volatile(
       "MOV r0, %1\n" // size
+      "MOV r1, %2\n"
       "SVC #6\n"
       "MOV %0, r0\n" // ptr
       : "=r"(ptr)
-      : "r"(size)
-      : "r0");
+      : "r"(size), "r"(g_current_task->tid)
+      : "r0", "r1");
 
   return ptr;
 }
@@ -184,7 +185,7 @@ void dump_freelist(void)
 /**
  *
  */
-void *__k_mem_alloc(size_t size)
+void *__k_mem_alloc(size_t size, task_t tid)
 {
 #if DEBUG_MEM
   dump_freelist();
@@ -192,7 +193,7 @@ void *__k_mem_alloc(size_t size)
 
   size = (size % 4 == 0) ? size : size + (4 - (size % 4)); // pad the size to make it multiple of 4 bytes
 
-  void *mem_block = freelist_parse(size);
+  void *mem_block = freelist_parse(size, tid);
 
   if (!mem_block) // No space available in freelist
   {

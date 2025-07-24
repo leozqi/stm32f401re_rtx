@@ -25,6 +25,8 @@ extern U32 rq_size;
 
 void ready_queue_insert(TCB *task);
 TCB *ready_queue_pop();
+void ready_queue_swim(U32 index);
+void ready_queue_sink(U32 index);
 
 
 extern TCB *sleeping[MAX_TASKS+1];
@@ -32,6 +34,7 @@ extern U32 sleep_size;
 
 void sleeping_insert(TCB *task);
 TCB *sleeping_pop();
+int find_task_index(TCB* task);
 
 
 #endif /* INC_HEAP_H_ */

@@ -17,8 +17,6 @@
 // We may have a maximum of MAX_TASKS, whose operating information will be
 // stored in RAM underneath our stack.
 
-extern void *__k_mem_alloc(size_t size);
-extern int __k_mem_dealloc(void *ptr);
 extern int __k_mem_count_extfrag(size_t size);
 
 void SVC_Handler_Main(unsigned int *svc_args)
@@ -58,7 +56,7 @@ void SVC_Handler_Main(unsigned int *svc_args)
     svc_args[0] = __osGetTID();
     break;
   case (6):
-    svc_args[0] = (uint32_t)__k_mem_alloc(svc_args[0]);
+    svc_args[0] = (uint32_t)__k_mem_alloc(svc_args[0], svc_args[1]);
     break;
   case (7):
     svc_args[0] = __k_mem_dealloc((void *)svc_args[0]);
