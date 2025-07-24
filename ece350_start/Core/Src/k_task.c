@@ -534,7 +534,7 @@ int osSetDeadline(int deadline, task_t TID)
   __asm volatile(
       "MOV r0, %1\n"
       "MOV r1, %2\n"
-      "SVC #1\n"
+      "SVC #11\n"
       "MOV %0, r0\n"
       : "=r"(rt_status)
       : "r"(deadline), "r"(TID)
