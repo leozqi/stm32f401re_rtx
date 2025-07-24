@@ -218,9 +218,9 @@ void SysTick_Handler(void)
   if (gKernelState == KERNEL_RUNNING) {
     g_system_time++; // Increment global timer
 
-    if (g_current_task->tid == 0) {
+    //if (g_current_task->tid == 0) {
       switch_to_earliest_task();
-    }
+    //}
 
     TCB *to_wakeup = NULL;
     if (sleep_size > 0) {
