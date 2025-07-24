@@ -309,7 +309,7 @@ void switch_to_earliest_task(void)
   // index 1, not zero, is the top of the heap.
   if (rq_size > 0)
   { // if found earlier task, or current task is NULL, or the task has exhausted its deadline
-    if (ready[1]->deadline_abs < g_current_task->deadline_abs || g_current_task->tid == TID_NULL || g_current_task->deadline_abs <= g_system_time)
+    if (ready[1]->deadline_abs < g_current_task->deadline_abs || g_current_task->tid == TID_NULL)
     {
       // Found something that can run earlier.
       g_current_task->state = READY;
