@@ -218,7 +218,7 @@ void SysTick_Handler(void)
   if (gKernelState == KERNEL_RUNNING)
   {
 
-    switch_to_earliest_task();
+    g_system_time++; // Increment global timer at the top
 
     TCB *to_wakeup = NULL;
     if (sleep_size > 0)
@@ -235,7 +235,7 @@ void SysTick_Handler(void)
       // } // END to_wakeup != NULL
     } // END sleep_size > 0
 
-    g_system_time++; // Increment global timer at the very end XD
+    switch_to_earliest_task(); // do at very end (so woken up tasks also taken into account)
   } // END gKernelState == KERNEL_RUNNING
   /* USER CODE END SysTick_IRQn 1 */
 }
