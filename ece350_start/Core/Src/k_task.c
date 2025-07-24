@@ -437,7 +437,6 @@ void __osTaskExit(void)
   ENTER_CRITICAL_PENDSV();
 
   task_t tid = g_current_task->tid;
-  printf("Exiting task: %d \r\n", tid);
 
   // clean task TCB for reuse
   tasks[tid].ptask = NULL;
@@ -537,13 +536,15 @@ void osWakeUpTask(task_t pid)
 int osSetDeadline(int deadline, task_t TID)
 {
   int ret = RTX_ERR;
-  
-  if (TID >= MAX_TASKS || deadline < 0) {
+
+  if (TID >= MAX_TASKS || deadline < 0)
+  {
     return ret;
   }
 
   // A task cannot set its own deadline
-  if (tasks[TID].state != READY || tasks[TID].tid == g_current_task->tid) {
+  if (tasks[TID].state != READY || tasks[TID].tid == g_current_task->tid)
+  {
     return ret;
   }
 
@@ -564,7 +565,8 @@ int __osSetDeadline(int deadline, task_t TID)
   ENTER_CRITICAL_PENDSV();
 
   int i = find_task_index(&tasks[TID]);
-  if (i == RTX_ERR) { // not in queue?!
+  if (i == RTX_ERR)
+  { // not in queue?!
     EXIT_CRITICAL_PENDSV();
     return i;
   }
@@ -573,17 +575,22 @@ int __osSetDeadline(int deadline, task_t TID)
   tasks[TID].deadline_initial = deadline;
   tasks[TID].deadline_abs = g_system_time + deadline;
 
-  if (tasks[TID].deadline_abs < deadline_prev) { // more urgent
+  if (tasks[TID].deadline_abs < deadline_prev)
+  { // more urgent
     ready_queue_swim(i);
-  } else if (tasks[TID].deadline_abs > deadline_prev) { // less urgent
+  }
+  else if (tasks[TID].deadline_abs > deadline_prev)
+  { // less urgent
     ready_queue_sink(i);
-  } else {
+  }
+  else
+  {
     EXIT_CRITICAL_PENDSV();
     return RTX_OK;
   }
 
   switch_to_earliest_task(); // the function turns off systick
-  
+
   EXIT_CRITICAL_PENDSV();
   return RTX_OK;
 }
