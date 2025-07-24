@@ -4,24 +4,32 @@
 #include "k_task.h"
 #include "k_mem.h"
 
-#define PUBLIC_TEST_CASE_1
+#define PUBLIC_TEST_CASE_3
 
 #ifdef PUBLIC_TEST_CASE_3
-
-void Task1(void *) {
-  printf("first\r\n");
-  while(1);
-}
-
-
-void Task2(void *) {
-  printf("second\r\n");
-  while(1);
-}
 
 
 void Task3(void *) {
   printf("third\r\n");
+  while(1);
+}
+
+void Task2(void *) {
+  printf("second\r\n");
+  TCB st_mytask;
+  st_mytask.ptask = &Task3;
+  osCreateDeadlineTask(3, &st_mytask);
+  while(1);
+}
+
+
+
+
+void Task1(void *) {
+  printf("first\r\n");
+  TCB st_mytask;
+  st_mytask.ptask = &Task2;
+  osCreateDeadlineTask(2, &st_mytask);
   while(1);
 }
 
@@ -41,13 +49,7 @@ int main(void)
   TCB st_mytask;
     st_mytask.stack_size = STACK_SIZE;
     st_mytask.ptask = &Task1;
-    osCreateDeadlineTask(10, &st_mytask);
-
-    st_mytask.ptask = &Task2;
-    osCreateDeadlineTask(20, &st_mytask);
-
-    st_mytask.ptask = &Task3;
-    osCreateDeadlineTask(30, &st_mytask);
+    osCreateDeadlineTask(1, &st_mytask);
 
   osKernelStart();
   while (1);
