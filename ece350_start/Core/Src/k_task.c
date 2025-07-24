@@ -302,6 +302,8 @@ void switch_to_earliest_task(void)
     STOP_CPU; // this function shouldn't be used; use start_user_task.
   }
 
+  g_current_task->deadline_abs = g_system_time + g_current_task->deadline_initial;
+
   // index 1, not zero, is the top of the heap.
   if (rq_size > 0)
   { // if found earlier task, or current task is NULL, or the task has exhausted its deadline
@@ -309,7 +311,6 @@ void switch_to_earliest_task(void)
     {
       // Found something that can run earlier.
       g_current_task->state = READY;
-      g_current_task->deadline_abs = g_system_time + g_current_task->deadline_initial;
 
       if (g_current_task->tid != TID_NULL)
       {
@@ -447,6 +448,7 @@ void __osTaskExit(void)
 
   EXIT_CRITICAL_PENDSV();
 }
+
 
 /**
  * @brief Calls the kernel function to pause task execution for a specified time frame
